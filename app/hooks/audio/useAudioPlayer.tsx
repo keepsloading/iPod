@@ -94,6 +94,8 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   const youtubeQueue = useRef<MediaApi.Song[]>([]);
   const youtubeQueuePosition = useRef(0);
   const youtubeStartedAt = useRef<number | undefined>(undefined);
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = playbackInfo.isPlaying;
 
   const hasNowPlayingItem = !!nowPlayingItem;
 
@@ -114,7 +116,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       ) as HTMLIFrameElement | null;
       frame?.contentWindow?.postMessage(
         JSON.stringify({ event: "command", func, args }),
-        "https://www.youtube-nocookie.com"
+        "*"
       );
     },
     []
@@ -251,18 +253,19 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       return;
     }
 
-    sendYoutubeCommand(playbackInfo.isPlaying ? "pauseVideo" : "playVideo");
-    if (playbackInfo.isPlaying) {
+    const currentlyPlaying = isPlayingRef.current;
+    sendYoutubeCommand(currentlyPlaying ? "pauseVideo" : "playVideo");
+    if (currentlyPlaying) {
       youtubeStartedAt.current = undefined;
     } else {
       youtubeStartedAt.current = Date.now();
     }
     setPlaybackInfo((state) => ({
       ...state,
-      isPlaying: !state.isPlaying,
-      isPaused: state.isPlaying,
+      isPlaying: !currentlyPlaying,
+      isPaused: currentlyPlaying,
     }));
-  }, [hasNowPlayingItem, playbackInfo.isPlaying, sendYoutubeCommand]);
+  }, [hasNowPlayingItem, sendYoutubeCommand]);
 
   const skipNext = useCallback(async () => {
     if (!nowPlayingItem) {
@@ -582,15 +585,16 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         <iframe
           id="youtube-music-player"
           title={`YouTube Music: ${nowPlayingItem.name}`}
-          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(nowPlayingItem.id)}?autoplay=1&playsinline=1&controls=1&enablejsapi=1&rel=0`}
+          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(nowPlayingItem.id)}?autoplay=1&playsinline=1&controls=1&enablejsapi=1&rel=0${typeof window !== "undefined" ? `&origin=${encodeURIComponent(window.location.origin)}` : ""}`}
           allow="autoplay; encrypted-media; picture-in-picture; web-share"
           style={{
             position: "fixed",
             bottom: 0,
-            left: 0,
-            width: "1px",
-            height: "1px",
-            opacity: 0.001,
+            right: 0,
+            width: "240px",
+            height: "135px",
+            zIndex: -1,
+            opacity: 0.01,
             pointerEvents: "none",
             border: 0,
           }}
@@ -601,7 +605,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
                 id: 1,
                 channel: "widget",
               }),
-              "https://www.youtube-nocookie.com"
+              "*"
             );
           }}
         />

@@ -28,7 +28,7 @@ const Text = styled.h3`
 const SettingsPreview = () => {
   return (
     <Container>
-      <Image alt="React logo" src={`${APP_URL}/react_logo.svg`} />
+      <Image alt="iPod" src={`${APP_URL}/ipod_settings_icon.png`} />
       <Text>iPod</Text>
     </Container>
   );
