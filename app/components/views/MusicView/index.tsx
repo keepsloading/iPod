@@ -7,7 +7,7 @@ import { SplitScreenPreview } from "@/components/previews";
 import { useAudioPlayer } from "@/hooks";
 import { useLikedSongs } from "@/hooks/utils/useLikedSongs";
 
-const _MusicView = () => {
+const MusicViewComponent = () => {
   const { nowPlayingItem } = useAudioPlayer();
   const { likedSongs } = useLikedSongs();
 
@@ -74,9 +74,9 @@ const _MusicView = () => {
   return <SelectableListView viewId="music" options={options} />;
 };
 
-export const MusicView = Object.assign(_MusicView, {
+export const MusicView = Object.assign(MusicViewComponent, {
   viewConfig: defineView({
-    component: _MusicView,
+    component: MusicViewComponent,
     type: "split",
     title: "Music",
     isSplitScreen: true,

@@ -4,7 +4,13 @@ import {
   useInterval,
   useEffectOnce,
 } from "@/hooks";
-import { useState, useRef, useCallback, useEffect, createContext, useMemo } from "react";
+import {
+  useState,
+  useRef,
+  useCallback,
+  useEffect,
+  createContext,
+} from "react";
 import * as SpotifyUtils from "@/utils/spotify";
 import { SPOTIFY_TOKENS_COOKIE_NAME } from "@/utils/constants/api";
 
@@ -42,7 +48,7 @@ export const SpotifySDKProvider = ({ children }: Props) => {
   const [isSdkReady, setIsSdkReady] = useState(false);
   const [hasError, setHasError] = useState(false);
 
-  const { storedAccessToken, tokenLastRefreshedTimestamp } = useMemo(() => {
+  const [{ storedAccessToken, tokenLastRefreshedTimestamp }] = useState(() => {
     try {
       const cookieValue = getClientCookie(SPOTIFY_TOKENS_COOKIE_NAME);
       if (!cookieValue) return {};
@@ -54,7 +60,7 @@ export const SpotifySDKProvider = ({ children }: Props) => {
     } catch {
       return {};
     }
-  }, []);
+  });
 
   const [accessToken, setAccessToken] = useState<string | undefined>(
     storedAccessToken

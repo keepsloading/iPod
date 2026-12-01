@@ -15,7 +15,7 @@ interface Props {
   showImages?: boolean;
 }
 
-const _ArtistsView = ({
+const ArtistsViewComponent = ({
   artists,
   inLibrary = true,
   showImages = false,
@@ -75,9 +75,9 @@ const _ArtistsView = ({
   );
 };
 
-export const ArtistsView = Object.assign(_ArtistsView, {
+export const ArtistsView = Object.assign(ArtistsViewComponent, {
   viewConfig: defineView({
-    component: _ArtistsView,
+    component: ArtistsViewComponent,
     type: "full",
     title: "Artists",
     preview: SplitScreenPreview.Music,

@@ -23,7 +23,7 @@ const getThemeLabel = (theme: (typeof THEMES)[number]) => {
   return theme.charAt(0).toUpperCase() + theme.slice(1);
 };
 
-const _SettingsView = () => {
+const SettingsViewComponent = () => {
   const {
     isAuthorized,
     isYoutubeAuthorized,
@@ -239,9 +239,9 @@ const _SettingsView = () => {
   return <SelectableListView viewId="settings" options={options} />;
 };
 
-export const SettingsView = Object.assign(_SettingsView, {
+export const SettingsView = Object.assign(SettingsViewComponent, {
   viewConfig: defineView({
-    component: _SettingsView,
+    component: SettingsViewComponent,
     type: "split",
     title: "Settings",
     isSplitScreen: true,

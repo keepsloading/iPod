@@ -14,7 +14,7 @@ interface Props {
   inLibrary?: boolean;
 }
 
-const _PlaylistView = ({ id, inLibrary = false }: Props) => {
+const PlaylistViewComponent = ({ id, inLibrary = false }: Props) => {
   const { getSongOptions } = useMediaOptions();
   const { data: playlist, isLoading } = useFetchPlaylist({
     id,
@@ -51,9 +51,9 @@ const _PlaylistView = ({ id, inLibrary = false }: Props) => {
   );
 };
 
-export const PlaylistView = Object.assign(_PlaylistView, {
+export const PlaylistView = Object.assign(PlaylistViewComponent, {
   viewConfig: defineView({
-    component: _PlaylistView,
+    component: PlaylistViewComponent,
     type: "full",
     title: "Playlist",
     preview: SplitScreenPreview.Music,

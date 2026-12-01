@@ -14,7 +14,7 @@ interface Props {
   inLibrary?: boolean;
 }
 
-const _PlaylistsView = ({ playlists, inLibrary = true }: Props) => {
+const PlaylistsViewComponent = ({ playlists, inLibrary = true }: Props) => {
   const { isAuthorized, isOffline } = useSettings();
   const {
     data: fetchedPlaylists,
@@ -68,9 +68,9 @@ const _PlaylistsView = ({ playlists, inLibrary = true }: Props) => {
   );
 };
 
-export const PlaylistsView = Object.assign(_PlaylistsView, {
+export const PlaylistsView = Object.assign(PlaylistsViewComponent, {
   viewConfig: defineView({
-    component: _PlaylistsView,
+    component: PlaylistsViewComponent,
     type: "full",
     title: "Playlists",
     preview: SplitScreenPreview.Music,

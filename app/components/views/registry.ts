@@ -4,6 +4,8 @@ import { ArtistView } from "./ArtistView";
 import { ArtistsView } from "./ArtistsView";
 import { CoverFlowView } from "./CoverFlowView";
 import { DiscoverView } from "./DiscoverView";
+import { BrickGameView } from "./BrickGameView";
+import { GamesView } from "./GamesView";
 import { HomeView } from "./HomeView";
 import { MusicView } from "./MusicView";
 import { NowPlayingView } from "./NowPlayingView";
@@ -11,11 +13,13 @@ import { PlaylistView } from "./PlaylistView";
 import { PlaylistsView } from "./PlaylistsView";
 import { SearchView } from "./SearchView";
 import { SettingsView } from "./SettingsView";
+import { SolitaireGameView } from "./SolitaireGameView";
 import { SongsView } from "./SongsView";
 
 export const VIEW_REGISTRY = {
   home: HomeView.viewConfig,
   music: MusicView.viewConfig,
+  games: GamesView.viewConfig,
   settings: SettingsView.viewConfig,
   artists: ArtistsView.viewConfig,
   artist: ArtistView.viewConfig,
@@ -28,6 +32,8 @@ export const VIEW_REGISTRY = {
   search: SearchView.viewConfig,
   discover: DiscoverView.viewConfig,
   coverFlow: CoverFlowView.viewConfig,
+  brickGame: BrickGameView.viewConfig,
+  solitaireGame: SolitaireGameView.viewConfig,
 } as const;
 
 export type ViewId = keyof typeof VIEW_REGISTRY;

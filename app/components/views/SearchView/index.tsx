@@ -11,7 +11,7 @@ import { useFetchSearchResults } from "@/hooks/utils/useDataFetcher";
 import { APP_URL } from "@/utils/constants/api";
 import { pluralize } from "@/utils/strings";
 
-const _SearchView = () => {
+const SearchViewComponent = () => {
   const { isAuthorized } = useSettings();
   const [searchTerm, setSearchTerm] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
@@ -140,9 +140,9 @@ const _SearchView = () => {
   );
 };
 
-export const SearchView = Object.assign(_SearchView, {
+export const SearchView = Object.assign(SearchViewComponent, {
   viewConfig: defineView({
-    component: _SearchView,
+    component: SearchViewComponent,
     type: "full",
     title: "Search",
     preview: SplitScreenPreview.Music,

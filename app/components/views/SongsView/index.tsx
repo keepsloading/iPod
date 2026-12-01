@@ -11,7 +11,7 @@ interface Props {
   songs: MediaApi.Song[];
 }
 
-const _SongsView = ({ songs }: Props) => {
+const SongsViewComponent = ({ songs }: Props) => {
   const { getSongOptions } = useMediaOptions();
   const options: SelectableListOption[] = useMemo(
     () =>
@@ -39,9 +39,9 @@ const _SongsView = ({ songs }: Props) => {
   );
 };
 
-export const SongsView = Object.assign(_SongsView, {
+export const SongsView = Object.assign(SongsViewComponent, {
   viewConfig: defineView({
-    component: _SongsView,
+    component: SongsViewComponent,
     type: "full",
     title: "Songs",
     preview: SplitScreenPreview.Music,

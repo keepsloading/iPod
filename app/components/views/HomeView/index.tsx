@@ -17,7 +17,7 @@ const strings = {
   nowPlaying: "Now Playing",
 };
 
-const _HomeView = () => {
+const HomeViewComponent = () => {
   const { nowPlayingItem } = useAudioPlayer();
   const { showView, viewStack } = useViewContext();
   const signInOptions = useSignInOptions();
@@ -35,6 +35,12 @@ const _HomeView = () => {
         label: "Music",
         viewId: "music",
         preview: SplitScreenPreview.Music,
+      },
+      {
+        type: "view",
+        label: "Games",
+        viewId: "games",
+        preview: SplitScreenPreview.Games,
       },
       {
         type: "view",
@@ -78,9 +84,9 @@ const _HomeView = () => {
   return <SelectableListView viewId="home" options={options} />;
 };
 
-export const HomeView = Object.assign(_HomeView, {
+export const HomeView = Object.assign(HomeViewComponent, {
   viewConfig: defineView({
-    component: _HomeView,
+    component: HomeViewComponent,
     type: "split",
     title: "iPod",
     isSplitScreen: true,

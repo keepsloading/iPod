@@ -8,8 +8,7 @@ export const DEFAULT_ARTWORK_URL = `${APP_URL}/default_album_artwork.png`;
 
 /**
  * Reads a secret from Cloudflare env bindings.
- * Works in both production (remote Secrets Store) and local dev (local Secrets Store).
- * Seed local secrets with: `pnpm sync-dev-vars`
+ * Works with Worker secrets in production and .dev.vars during local development.
  */
 async function getSecret(
   name: string,
@@ -33,12 +32,12 @@ async function getSecret(
       return await (binding as { get(): Promise<string> }).get();
     } catch {
       if (options?.optional) return undefined;
-      throw new Error(`Secret "${name}" not found. Run \`pnpm sync-dev-vars\` to seed local secrets.`);
+      throw new Error(`Secret "${name}" is not configured for this Worker.`);
     }
   }
 
   if (options?.optional) return undefined;
-  throw new Error(`Secret "${name}" not found. Run \`pnpm sync-dev-vars\` to seed local secrets.`);
+  throw new Error(`Secret "${name}" is not configured for this Worker.`);
 }
 
 export function getSpotifyClientId() {

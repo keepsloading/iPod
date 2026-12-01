@@ -24,11 +24,14 @@ android {
     signingConfigs {
         release {
             def ksFile = file("../ipod-twa.jks")
-            if (ksFile.exists()) {
+            def storePassword = System.getenv("TWA_KEYSTORE_PASSWORD")
+            def keyAlias = System.getenv("TWA_KEY_ALIAS")
+            def keyPassword = System.getenv("TWA_KEY_PASSWORD")
+            if (ksFile.exists() && storePassword && keyAlias && keyPassword) {
                 storeFile ksFile
-                storePassword System.getenv("TWA_KEYSTORE_PASSWORD") ?: "ipodtwa123"
-                keyAlias System.getenv("TWA_KEY_ALIAS") ?: "ipod"
-                keyPassword System.getenv("TWA_KEY_PASSWORD") ?: "ipodtwa123"
+                storePassword storePassword
+                keyAlias keyAlias
+                keyPassword keyPassword
             }
         }
     }
@@ -36,7 +39,12 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (file("../ipod-twa.jks").exists()) {
+            if (
+                file("../ipod-twa.jks").exists() &&
+                System.getenv("TWA_KEYSTORE_PASSWORD") &&
+                System.getenv("TWA_KEY_ALIAS") &&
+                System.getenv("TWA_KEY_PASSWORD")
+            ) {
                 signingConfig signingConfigs.release
             }
         }

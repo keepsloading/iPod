@@ -4,8 +4,18 @@ import unusedImports from "eslint-plugin-unused-imports";
 
 const eslintConfig = defineConfig([
   ...nextCoreWebVitals,
-  globalIgnores(["**/build/**", "next.config.mjs"]),
+  globalIgnores([
+    "**/build/**",
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/.open-next/**",
+    "**/.wrangler/**",
+    "public/sw.js",
+    "public/sw.js.map",
+    "next.config.mjs",
+  ]),
   {
+    files: ["**/*.{js,jsx,ts,tsx}"],
     plugins: {
       "unused-imports": unusedImports,
     },

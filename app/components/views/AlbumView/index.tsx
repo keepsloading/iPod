@@ -13,7 +13,7 @@ interface Props {
   inLibrary?: boolean;
 }
 
-const _AlbumView = ({ id, inLibrary = false }: Props) => {
+const AlbumViewComponent = ({ id, inLibrary = false }: Props) => {
   const { getSongOptions } = useMediaOptions();
   const { data: album, isLoading } = useFetchAlbum({
     id,
@@ -48,9 +48,9 @@ const _AlbumView = ({ id, inLibrary = false }: Props) => {
   );
 };
 
-export const AlbumView = Object.assign(_AlbumView, {
+export const AlbumView = Object.assign(AlbumViewComponent, {
   viewConfig: defineView({
-    component: _AlbumView,
+    component: AlbumViewComponent,
     type: "full",
     title: "Album",
     preview: SplitScreenPreview.Music,

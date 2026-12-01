@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - copilot/youtube-music-fullscreen
+      - master
     paths:
       - "android-twa/**"
       - ".github/workflows/build-twa-apk.yml"
@@ -36,6 +36,10 @@ jobs:
 
       - name: Build Release APK
         working-directory: android-twa
+        env:
+          TWA_KEYSTORE_PASSWORD: ${{ secrets.TWA_KEYSTORE_PASSWORD }}
+          TWA_KEY_ALIAS: ${{ secrets.TWA_KEY_ALIAS }}
+          TWA_KEY_PASSWORD: ${{ secrets.TWA_KEY_PASSWORD }}
         run: gradle assembleRelease
 
       - name: Upload APK Artifact

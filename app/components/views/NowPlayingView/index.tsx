@@ -13,7 +13,7 @@ import {
 import { useLikedSongs } from "@/hooks/utils/useLikedSongs";
 import { IpodEvent } from "@/utils/events";
 
-const _NowPlayingView = () => {
+const NowPlayingViewComponent = () => {
   useMenuHideView("nowPlaying");
   const { hideView, showActionSheet, viewStack } = useViewContext();
   const {
@@ -187,9 +187,9 @@ const _NowPlayingView = () => {
   return <NowPlaying onHide={hideView} />;
 };
 
-export const NowPlayingView = Object.assign(_NowPlayingView, {
+export const NowPlayingView = Object.assign(NowPlayingViewComponent, {
   viewConfig: defineView({
-    component: _NowPlayingView,
+    component: NowPlayingViewComponent,
     type: "full",
     title: "Now Playing",
     preview: SplitScreenPreview.Music,

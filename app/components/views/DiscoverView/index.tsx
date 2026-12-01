@@ -11,7 +11,7 @@ import { fetchYoutubeMusic } from "@/hooks/youtubeMusic/useYoutubeMusic";
 import { useMediaOptions } from "@/hooks/utils/useMediaOptions";
 import * as Utils from "@/utils";
 
-const _DiscoverView = () => {
+const DiscoverViewComponent = () => {
   const { isYoutubeAuthorized, service } = useSettings();
   const { play } = useAudioPlayer();
   const { showPopup, showView } = useViewContext();
@@ -81,9 +81,9 @@ const _DiscoverView = () => {
   );
 };
 
-export const DiscoverView = Object.assign(_DiscoverView, {
+export const DiscoverView = Object.assign(DiscoverViewComponent, {
   viewConfig: defineView({
-    component: _DiscoverView,
+    component: DiscoverViewComponent,
     type: "full",
     title: "Discover",
     preview: SplitScreenPreview.Music,

@@ -4,15 +4,14 @@
   "private": true,
   "packageManager": "pnpm@10.30.3",
   "scripts": {
-    "dev": "node scripts/ensure-dev-secrets.js && NODE_OPTIONS='--inspect' next dev",
+    "dev": "NODE_OPTIONS='--inspect' next dev",
     "build": "next build && serwist build",
     "bundle-report": "ANALYZE=true pnpm build",
     "lint": "eslint .",
-    "type-check": "tsgo",
+    "type-check": "tsc --noEmit",
     "preview": "pnpm build && opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf-deploy": "pnpm build && opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
-    "sync-dev-vars": "node scripts/sync-dev-vars.js"
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.100.4",
@@ -52,7 +51,7 @@
     "eslint-plugin-unused-imports": "^4.4.1",
     "prettier": "^3.8.3",
     "serwist": "^9.5.7",
-    "typescript": "^7.0.2",
+    "typescript": "^6.0.3",
     "wrangler": "^4.120.0"
   },
   "browserslist": [

@@ -16,7 +16,7 @@ const Container = styled.div`
   flex: 1;
 `;
 
-const _CoverFlowView = () => {
+const CoverFlowViewComponent = () => {
   const { hideView } = useViewContext();
   const { isAuthorized } = useSettings();
   const { data, isLoading } = useFetchAlbums({
@@ -46,9 +46,9 @@ const _CoverFlowView = () => {
   );
 };
 
-export const CoverFlowView = Object.assign(_CoverFlowView, {
+export const CoverFlowView = Object.assign(CoverFlowViewComponent, {
   viewConfig: defineView({
-    component: _CoverFlowView,
+    component: CoverFlowViewComponent,
     type: "coverFlow",
     title: "Cover Flow",
     preview: SplitScreenPreview.Music,

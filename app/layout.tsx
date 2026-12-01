@@ -4,8 +4,7 @@ import { SerwistProvider } from "@/lib/serwist-provider";
 import { Metadata, Viewport } from "next";
 
 const appleTouchIconUrl = `${getRootAppUrl()}/ipod/apple-touch-icon.png`;
-const favicon32Url = `${getRootAppUrl()}/ipod/favicon-32x32.png`;
-const favicon16Url = `${getRootAppUrl()}/ipod/favicon-16x16.png`;
+const faviconUrl = `${getRootAppUrl()}/ipod/ipod_favicon.png`;
 
 export const metadata: Metadata = {
   title: "iPod",
@@ -39,14 +38,7 @@ export const metadata: Metadata = {
     {
       rel: "icon",
       type: "image/png",
-      sizes: "32x32",
-      url: favicon32Url,
-    },
-    {
-      rel: "icon",
-      type: "image/png",
-      sizes: "16x16",
-      url: favicon16Url,
+      url: faviconUrl,
     },
   ],
 };
