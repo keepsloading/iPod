@@ -6,6 +6,7 @@ import { SplitScreenPreview } from "@/components/previews";
 import { defineView } from "@/components/views/defineView";
 import * as Utils from "@/utils";
 import { useFetchPlaylist } from "@/hooks/utils/useDataFetcher";
+import { useMediaOptions } from "@/hooks/utils/useMediaOptions";
 
 interface Props {
   id: string;
@@ -14,6 +15,7 @@ interface Props {
 }
 
 const _PlaylistView = ({ id, inLibrary = false }: Props) => {
+  const { getSongOptions } = useMediaOptions();
   const { data: playlist, isLoading } = useFetchPlaylist({
     id,
     inLibrary,
@@ -31,9 +33,12 @@ const _PlaylistView = ({ id, inLibrary = false }: Props) => {
           startPosition: index,
         },
         showNowPlayingView: true,
-        longPressOptions: Utils.getMediaOptions("song", song.id),
+        longPressOptions: getSongOptions(song, {
+          playlist,
+          startPosition: index,
+        }),
       })) ?? [],
-    [playlist]
+    [getSongOptions, playlist]
   );
 
   return (

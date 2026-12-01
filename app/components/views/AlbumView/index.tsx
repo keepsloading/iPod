@@ -4,8 +4,8 @@ import { SelectableListOption } from "@/components/SelectableList";
 import SelectableListView from "@/components/SelectableListView";
 import { SplitScreenPreview } from "@/components/previews";
 import { defineView } from "@/components/views/defineView";
-import * as Utils from "@/utils";
 import { useFetchAlbum } from "@/hooks/utils/useDataFetcher";
+import { useMediaOptions } from "@/hooks/utils/useMediaOptions";
 
 interface Props {
   id: string;
@@ -14,6 +14,7 @@ interface Props {
 }
 
 const _AlbumView = ({ id, inLibrary = false }: Props) => {
+  const { getSongOptions } = useMediaOptions();
   const { data: album, isLoading } = useFetchAlbum({
     id,
     inLibrary,
@@ -29,9 +30,12 @@ const _AlbumView = ({ id, inLibrary = false }: Props) => {
           startPosition: index,
         },
         showNowPlayingView: true,
-        longPressOptions: Utils.getMediaOptions("song", song.id),
+        longPressOptions: getSongOptions(song, {
+          album,
+          startPosition: index,
+        }),
       })) ?? [],
-    [album]
+    [album, getSongOptions]
   );
 
   return (

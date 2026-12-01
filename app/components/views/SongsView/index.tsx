@@ -4,6 +4,7 @@ import { SelectableListOption } from "@/components/SelectableList";
 import SelectableListView from "@/components/SelectableListView";
 import { SplitScreenPreview } from "@/components/previews";
 import { defineView } from "@/components/views/defineView";
+import { useMediaOptions } from "@/hooks/utils/useMediaOptions";
 import * as Utils from "@/utils";
 
 interface Props {
@@ -11,21 +12,22 @@ interface Props {
 }
 
 const _SongsView = ({ songs }: Props) => {
+  const { getSongOptions } = useMediaOptions();
   const options: SelectableListOption[] = useMemo(
     () =>
-      songs.map((song) => ({
+      songs.map((song, index) => ({
         type: "song",
         label: song.name,
         sublabel: [song.artistName, song.albumName].filter(Boolean).join(" • ") || "YouTube Music",
         queueOptions: {
-          song,
-          startPosition: 0,
+          songs,
+          startPosition: index,
         },
         imageUrl: Utils.getArtwork(50, song.artwork?.url),
         showNowPlayingView: true,
-        longPressOptions: Utils.getMediaOptions("song", song.id),
+        longPressOptions: getSongOptions(song, { songs, startPosition: index }),
       })) ?? [],
-    [songs]
+    [getSongOptions, songs]
   );
 
   return (

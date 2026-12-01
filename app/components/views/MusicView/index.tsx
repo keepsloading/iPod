@@ -5,9 +5,11 @@ import { SelectableListOption } from "@/components/SelectableList";
 import SelectableListView from "@/components/SelectableListView";
 import { SplitScreenPreview } from "@/components/previews";
 import { useAudioPlayer } from "@/hooks";
+import { useLikedSongs } from "@/hooks/utils/useLikedSongs";
 
 const _MusicView = () => {
   const { nowPlayingItem } = useAudioPlayer();
+  const { likedSongs } = useLikedSongs();
 
   const options: SelectableListOption[] = useMemo(() => {
     const arr: SelectableListOption[] = [
@@ -27,6 +29,14 @@ const _MusicView = () => {
         type: "view",
         label: "Playlists",
         viewId: "playlists",
+        preview: SplitScreenPreview.Music,
+      },
+      {
+        type: "view",
+        label: "Liked Songs",
+        viewId: "songs",
+        props: { songs: likedSongs },
+        headerTitle: "Liked Songs",
         preview: SplitScreenPreview.Music,
       },
       {
@@ -59,7 +69,7 @@ const _MusicView = () => {
     }
 
     return arr;
-  }, [nowPlayingItem]);
+  }, [likedSongs, nowPlayingItem]);
 
   return <SelectableListView viewId="music" options={options} />;
 };

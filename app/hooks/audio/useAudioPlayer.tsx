@@ -26,13 +26,28 @@ const defaultPlaybackInfoState = {
   duration: 0,
 };
 
+const extractSongsFromQueueOptions = (
+  queueOptions: MediaApi.QueueOptions
+): MediaApi.Song[] =>
+  queueOptions.album?.songs ??
+  queueOptions.playlist?.songs ??
+  queueOptions.songs ??
+  (queueOptions.song ? [queueOptions.song] : []);
+
 interface AudioPlayerState {
   playbackInfo: typeof defaultPlaybackInfoState;
   nowPlayingItem?: MediaApi.MediaItem;
+  queue: MediaApi.Song[];
+  queuePosition: number;
   volume: number;
   shuffleMode: ShuffleMode;
   repeatMode: RepeatMode;
   play: (queueOptions: MediaApi.QueueOptions) => Promise<void>;
+  playNext: (queueOptions: MediaApi.QueueOptions) => Promise<void>;
+  addToQueue: (queueOptions: MediaApi.QueueOptions) => Promise<void>;
+  jumpToQueueIndex: (index: number) => Promise<void>;
+  removeFromQueue: (index: number) => void;
+  clearQueue: () => void;
   pause: () => Promise<void>;
   seekToTime: (time: number) => Promise<void>;
   setVolume: (volume: number) => void;
@@ -74,11 +89,23 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   const [volume, setVolume] = useState(0.5);
   const [nowPlayingItem, setNowPlayingItem] = useState<MediaApi.MediaItem>();
   const [playbackInfo, setPlaybackInfo] = useState(defaultPlaybackInfoState);
+  const [queue, setQueue] = useState<MediaApi.Song[]>([]);
+  const [queuePosition, setQueuePosition] = useState(0);
   const youtubeQueue = useRef<MediaApi.Song[]>([]);
   const youtubeQueuePosition = useRef(0);
   const youtubeStartedAt = useRef<number | undefined>(undefined);
 
   const hasNowPlayingItem = !!nowPlayingItem;
+
+  const syncQueueState = useCallback(
+    (nextQueue: MediaApi.Song[], nextPos: number) => {
+      youtubeQueue.current = nextQueue;
+      youtubeQueuePosition.current = nextPos;
+      setQueue([...nextQueue]);
+      setQueuePosition(nextPos);
+    },
+    []
+  );
 
   const sendYoutubeCommand = useCallback(
     (func: string, args: unknown[] = []) => {
@@ -93,17 +120,36 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     []
   );
 
+  const playSongAt = useCallback(
+    (
+      songs: MediaApi.Song[],
+      index: number,
+      playlistMeta?: { name?: string; artworkUrl?: string }
+    ) => {
+      const song = songs[index];
+      if (!song) return;
+      youtubeStartedAt.current = Date.now();
+      setNowPlayingItem({
+        ...song,
+        playlistName: playlistMeta?.name,
+        playlistArtworkUrl: playlistMeta?.artworkUrl,
+      });
+      setPlaybackInfo({
+        ...defaultPlaybackInfoState,
+        isPlaying: true,
+        duration: song.duration,
+      });
+    },
+    []
+  );
+
   const play = useCallback(
     async (queueOptions: MediaApi.QueueOptions) => {
       if (!isYoutubeAuthorized) {
         throw new Error("Unable to play: YouTube Music is not connected");
       }
 
-      const songs =
-        queueOptions.album?.songs ??
-        queueOptions.playlist?.songs ??
-        queueOptions.songs ??
-        (queueOptions.song ? [queueOptions.song] : []);
+      const songs = extractSongsFromQueueOptions(queueOptions);
       if (!songs.length) {
         throw new Error("Unable to play: the YouTube Music queue is empty");
       }
@@ -112,23 +158,83 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         Math.max(queueOptions.startPosition ?? 0, 0),
         songs.length - 1
       );
-      youtubeQueue.current = [...songs];
-      youtubeQueuePosition.current = startPosition;
-      const song = songs[startPosition];
-      youtubeStartedAt.current = Date.now();
-      setNowPlayingItem({
-        ...song,
-        playlistName: queueOptions.playlist?.name,
-        playlistArtworkUrl: queueOptions.playlist?.artwork?.url,
-      });
-      setPlaybackInfo({
-        ...defaultPlaybackInfoState,
-        isPlaying: true,
-        duration: song.duration,
+      syncQueueState([...songs], startPosition);
+      playSongAt(songs, startPosition, {
+        name: queueOptions.playlist?.name,
+        artworkUrl: queueOptions.playlist?.artwork?.url,
       });
     },
-    [isYoutubeAuthorized]
+    [isYoutubeAuthorized, playSongAt, syncQueueState]
   );
+
+  const playNext = useCallback(
+    async (queueOptions: MediaApi.QueueOptions) => {
+      const songs = extractSongsFromQueueOptions(queueOptions);
+      if (!songs.length) return;
+
+      if (!youtubeQueue.current.length || !nowPlayingItem) {
+        await play(queueOptions);
+        return;
+      }
+
+      const insertAt = youtubeQueuePosition.current + 1;
+      const nextQueue = [
+        ...youtubeQueue.current.slice(0, insertAt),
+        ...songs,
+        ...youtubeQueue.current.slice(insertAt),
+      ];
+      syncQueueState(nextQueue, youtubeQueuePosition.current);
+    },
+    [nowPlayingItem, play, syncQueueState]
+  );
+
+  const addToQueue = useCallback(
+    async (queueOptions: MediaApi.QueueOptions) => {
+      const songs = extractSongsFromQueueOptions(queueOptions);
+      if (!songs.length) return;
+
+      if (!youtubeQueue.current.length || !nowPlayingItem) {
+        await play(queueOptions);
+        return;
+      }
+
+      const nextQueue = [...youtubeQueue.current, ...songs];
+      syncQueueState(nextQueue, youtubeQueuePosition.current);
+    },
+    [nowPlayingItem, play, syncQueueState]
+  );
+
+  const jumpToQueueIndex = useCallback(
+    async (index: number) => {
+      if (index < 0 || index >= youtubeQueue.current.length) return;
+      syncQueueState(youtubeQueue.current, index);
+      playSongAt(youtubeQueue.current, index);
+    },
+    [playSongAt, syncQueueState]
+  );
+
+  const removeFromQueue = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= youtubeQueue.current.length) return;
+      if (index === youtubeQueuePosition.current) return;
+      const nextQueue = youtubeQueue.current.filter((_, i) => i !== index);
+      const nextPos =
+        index < youtubeQueuePosition.current
+          ? youtubeQueuePosition.current - 1
+          : youtubeQueuePosition.current;
+      syncQueueState(nextQueue, nextPos);
+    },
+    [syncQueueState]
+  );
+
+  const clearQueue = useCallback(() => {
+    const current = youtubeQueue.current[youtubeQueuePosition.current];
+    if (current) {
+      syncQueueState([current], 0);
+    } else {
+      syncQueueState([], 0);
+    }
+  }, [syncQueueState]);
 
   const pause = useCallback(async () => {
     sendYoutubeCommand("pauseVideo");
@@ -171,25 +277,11 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     try {
       const nextPosition = youtubeQueuePosition.current + 1;
       if (nextPosition < youtubeQueue.current.length) {
-        youtubeQueuePosition.current = nextPosition;
-        const song = youtubeQueue.current[nextPosition];
-        youtubeStartedAt.current = Date.now();
-        setNowPlayingItem(song);
-        setPlaybackInfo({
-          ...defaultPlaybackInfoState,
-          isPlaying: true,
-          duration: song.duration,
-        });
+        syncQueueState(youtubeQueue.current, nextPosition);
+        playSongAt(youtubeQueue.current, nextPosition);
       } else if (repeatMode === "all" && youtubeQueue.current.length) {
-        youtubeQueuePosition.current = 0;
-        const song = youtubeQueue.current[0];
-        youtubeStartedAt.current = Date.now();
-        setNowPlayingItem(song);
-        setPlaybackInfo({
-          ...defaultPlaybackInfoState,
-          isPlaying: true,
-          duration: song.duration,
-        });
+        syncQueueState(youtubeQueue.current, 0);
+        playSongAt(youtubeQueue.current, 0);
       }
     } finally {
       setPlaybackInfo((prevState) => ({
@@ -197,7 +289,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         isLoading: false,
       }));
     }
-  }, [nowPlayingItem, repeatMode]);
+  }, [nowPlayingItem, playSongAt, repeatMode, syncQueueState]);
 
   const skipPrevious = useCallback(async () => {
     if (!nowPlayingItem) {
@@ -212,15 +304,8 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     try {
       const previousPosition = youtubeQueuePosition.current - 1;
       if (previousPosition >= 0) {
-        youtubeQueuePosition.current = previousPosition;
-        const song = youtubeQueue.current[previousPosition];
-        youtubeStartedAt.current = Date.now();
-        setNowPlayingItem(song);
-        setPlaybackInfo({
-          ...defaultPlaybackInfoState,
-          isPlaying: true,
-          duration: song.duration,
-        });
+        syncQueueState(youtubeQueue.current, previousPosition);
+        playSongAt(youtubeQueue.current, previousPosition);
       }
     } finally {
       setPlaybackInfo((prevState) => ({
@@ -228,7 +313,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         isLoading: false,
       }));
     }
-  }, [nowPlayingItem]);
+  }, [nowPlayingItem, playSongAt, syncQueueState]);
 
   const updateNowPlayingItem = useCallback(async () => {
     setNowPlayingItem(nowPlayingItem);
@@ -282,19 +367,18 @@ export const AudioPlayerProvider = ({ children }: Props) => {
 
   const reset = useCallback(() => {
     sendYoutubeCommand("stopVideo");
-    youtubeQueue.current = [];
-    youtubeQueuePosition.current = 0;
+    syncQueueState([], 0);
     youtubeStartedAt.current = undefined;
 
     setNowPlayingItem(undefined);
     setPlaybackInfo(defaultPlaybackInfoState);
-  }, [sendYoutubeCommand]);
+  }, [sendYoutubeCommand, syncQueueState]);
 
   const handleSetShuffleMode = useCallback(
     async (mode: ShuffleMode) => {
       updateShuffleModeSetting(mode);
 
-      if (mode !== "off") {
+      if (mode !== "off" && youtubeQueue.current.length > 1) {
         const currentSong = youtubeQueue.current[youtubeQueuePosition.current];
         const remainingSongs = youtubeQueue.current.filter(
           (_song, index) => index !== youtubeQueuePosition.current
@@ -306,13 +390,13 @@ export const AudioPlayerProvider = ({ children }: Props) => {
             remainingSongs[index],
           ];
         }
-        youtubeQueue.current = currentSong
+        const nextQueue = currentSong
           ? [currentSong, ...remainingSongs]
           : remainingSongs;
-        youtubeQueuePosition.current = 0;
+        syncQueueState(nextQueue, 0);
       }
     },
-    [updateShuffleModeSetting]
+    [syncQueueState, updateShuffleModeSetting]
   );
 
   const handleSetRepeatMode = useCallback(
@@ -343,6 +427,29 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   useEventListener<IpodEvent>("forwardclick", handleSkipNext);
   useEventListener<IpodEvent>("backwardclick", handleSkipPrevious);
 
+  // Auto-advance or repeat when YouTube iframe finishes a track
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== "https://www.youtube-nocookie.com") return;
+      try {
+        const data =
+          typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (data?.event === "onStateChange" && data?.info === 0) {
+          if (repeatMode === "one") {
+            void seekToTime(0);
+            sendYoutubeCommand("playVideo");
+          } else {
+            void skipNext();
+          }
+        }
+      } catch {
+        // Ignore non-JSON messages
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [repeatMode, seekToTime, sendYoutubeCommand, skipNext]);
+
   // Initialize volume when YouTube Music is authorized
   useEffect(() => {
     if (isYoutubeAuthorized) {
@@ -356,10 +463,17 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       value={{
         playbackInfo,
         nowPlayingItem,
+        queue,
+        queuePosition,
         volume,
         shuffleMode,
         repeatMode,
         play,
+        playNext,
+        addToQueue,
+        jumpToQueueIndex,
+        removeFromQueue,
+        clearQueue,
         pause,
         seekToTime,
         setVolume: handleChangeVolume,

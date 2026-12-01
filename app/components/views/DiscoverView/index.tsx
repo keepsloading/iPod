@@ -8,12 +8,14 @@ import { SplitScreenPreview } from "@/components/previews";
 import AuthPrompt from "@/components/AuthPrompt";
 import { useAudioPlayer, useSettings, useViewContext } from "@/hooks";
 import { fetchYoutubeMusic } from "@/hooks/youtubeMusic/useYoutubeMusic";
+import { useMediaOptions } from "@/hooks/utils/useMediaOptions";
 import * as Utils from "@/utils";
 
 const _DiscoverView = () => {
-  const { isYoutubeAuthorized, service, setService } = useSettings();
+  const { isYoutubeAuthorized, service } = useSettings();
   const { play } = useAudioPlayer();
   const { showPopup, showView } = useViewContext();
+  const { getSongOptions } = useMediaOptions();
   const { data, isLoading, error } = useQuery({
     queryKey: ["youtube-music", "discover"],
     queryFn: () => fetchYoutubeMusic<{ songs: MediaApi.Song[] }>("discover"),
@@ -52,9 +54,10 @@ const _DiscoverView = () => {
         imageUrl: Utils.getArtwork(50, song.artwork?.url),
         queueOptions: { songs, startPosition: index },
         showNowPlayingView: true,
+        longPressOptions: getSongOptions(song, { songs, startPosition: index }),
       })),
     ];
-  }, [data?.songs, play, showPopup, showView]);
+  }, [data?.songs, getSongOptions, play, showPopup, showView]);
 
   const emptyContent =
     !isYoutubeAuthorized || service !== "youtube" ? (
