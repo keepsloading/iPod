@@ -303,6 +303,62 @@ const getTvLibraryFallback = async (innertube: Innertube) => {
   };
 };
 
+const getExploreCatalog = async (publicClient: Innertube) => {
+  const explore = await publicClient.music.getExplore();
+  const items: (YTNodes.MusicResponsiveListItem | YTNodes.MusicTwoRowItem)[] =
+    [];
+  for (const section of explore.sections ?? []) {
+    if ("contents" in section && Array.isArray(section.contents)) {
+      for (const item of section.contents) {
+        if (
+          item instanceof YTNodes.MusicResponsiveListItem ||
+          item instanceof YTNodes.MusicTwoRowItem
+        ) {
+          items.push(item);
+        }
+      }
+    }
+  }
+
+  const songs = getSongs(
+    items.filter(
+      (item) =>
+        item.item_type === "song" ||
+        item.item_type === "video" ||
+        item.item_type === "non_music_track"
+    )
+  );
+  const albums = items
+    .filter((item) => item.item_type === "album")
+    .map(getAlbum)
+    .filter((item): item is NonNullable<typeof item> => !!item);
+
+  const artistsMap = new Map<string, MediaApi.Artist>();
+  for (const item of items) {
+    const artworkUrl =
+      item instanceof YTNodes.MusicResponsiveListItem
+        ? item.thumbnails.at(-1)?.url
+        : item.thumbnail.at(-1)?.url;
+    for (const artist of item.artists ?? []) {
+      const id = artist.channel_id;
+      if (id && artist.name && !artistsMap.has(id)) {
+        artistsMap.set(id, {
+          id,
+          name: artist.name,
+          url: `https://music.youtube.com/channel/${encodeURIComponent(id)}`,
+          artwork: artworkUrl ? { url: artworkUrl } : undefined,
+        });
+      }
+    }
+  }
+
+  return {
+    songs,
+    albums,
+    artists: Array.from(artistsMap.values()),
+  };
+};
+
 const apiError = (message: string, status: number) =>
   NextResponse.json({ error: message }, { status });
 
@@ -420,7 +476,11 @@ export async function GET(request: NextRequest) {
             }
           }
         }
-        const songs = getSongs(items);
+        let songs = getSongs(items);
+        if (songs.length === 0) {
+          const exploreCatalog = await getExploreCatalog(publicClient);
+          songs = exploreCatalog.songs;
+        }
         data = { songs };
         break;
       }
@@ -523,6 +583,27 @@ export async function GET(request: NextRequest) {
               url: "https://music.youtube.com/playlist?list=LM",
               songs: [],
             });
+          }
+        }
+        if (
+          libraryData.albums.length === 0 ||
+          libraryData.artists.length === 0 ||
+          libraryData.songs.length === 0
+        ) {
+          const publicClient = await createPublicMusicClient();
+          const exploreCatalog = await getExploreCatalog(publicClient).catch(
+            () => undefined
+          );
+          if (exploreCatalog) {
+            if (libraryData.songs.length === 0) {
+              libraryData.songs = exploreCatalog.songs;
+            }
+            if (libraryData.albums.length === 0) {
+              libraryData.albums = exploreCatalog.albums;
+            }
+            if (libraryData.artists.length === 0) {
+              libraryData.artists = exploreCatalog.artists;
+            }
           }
         }
         data = libraryData;
