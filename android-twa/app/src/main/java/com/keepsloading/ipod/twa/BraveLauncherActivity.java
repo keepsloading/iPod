@@ -40,7 +40,7 @@ public class BraveLauncherActivity extends Activity {
 
         String bravePackage = findBravePackage();
         twaLauncher = bravePackage != null
-            ? new TwaLauncher(this, bravePackage, TwaLauncher.DEFAULT_SESSION_ID, null)
+            ? new TwaLauncher(this, bravePackage)
             : new TwaLauncher(this);
 
         CustomTabColorSchemeParams darkParams = new CustomTabColorSchemeParams.Builder()
@@ -56,7 +56,7 @@ public class BraveLauncherActivity extends Activity {
             .setDefaultColorSchemeParams(darkParams)
             .setDisplayMode(new TrustedWebActivityDisplayMode.ImmersiveMode(true, cutoutMode));
 
-        twaLauncher.launch(builder, null, () -> finish());
+        twaLauncher.launch(builder, null, null, () -> finish());
     }
 
     private String findBravePackage() {
