@@ -117,6 +117,12 @@ export const AudioPlayerProvider = ({ children }: Props) => {
 
   const hasNowPlayingItem = !!nowPlayingItem;
 
+  useEffect(() => {
+    document.title = nowPlayingItem?.name
+      ? `${nowPlayingItem.name} | iPod`
+      : "iPod";
+  }, [nowPlayingItem?.name]);
+
   const syncQueueState = useCallback(
     (nextQueue: MediaApi.Song[], nextPos: number) => {
       youtubeQueue.current = nextQueue;

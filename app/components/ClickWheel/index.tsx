@@ -114,7 +114,7 @@ const CenterButton = styled.div<CenterButtonProps>`
 
 // Extract constant for center button size
 const CENTER_BUTTON_SIZE = 90;
-const MOUSE_ANGLE_OFFSET_THRESHOLD = 32;
+const MOUSE_ANGLE_OFFSET_THRESHOLD = 20;
 
 /**
  * The ClickWheel component is a circular input that allows the user to interact with the iPod.
