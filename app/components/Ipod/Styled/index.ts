@@ -4,8 +4,8 @@ import { DeviceThemeName, getTheme } from "@/utils/themes";
 
 export const FullscreenButton = styled.button`
   position: fixed;
-  top: max(env(safe-area-inset-top), 12px);
-  right: max(env(safe-area-inset-right), 12px);
+  bottom: max(env(safe-area-inset-bottom), 14px);
+  right: max(env(safe-area-inset-right), 14px);
   z-index: 50;
   display: inline-flex;
   align-items: center;

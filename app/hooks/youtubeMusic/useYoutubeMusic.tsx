@@ -95,11 +95,11 @@ export const YouTubeMusicProvider = ({
     setAuthorization(device);
     showPopup({
       title: "Connect YouTube Music",
-      description: `Open ${device.verificationUrl} and enter this code: ${device.userCode}. This unofficial integration requests YouTube access using the Google scopes http://gdata.youtube.com and https://www.googleapis.com/auth/youtube-paid-content. Review Google's consent screen and continue only if you're comfortable. Do not share the code.`,
+      description: `Code: ${device.userCode}\nOpen ${device.verificationUrl} and enter the code to sign in.`,
       listOptions: [
         {
           type: "link",
-          label: "Open Google verification",
+          label: "Verify",
           url: device.verificationUrl,
         },
         {
