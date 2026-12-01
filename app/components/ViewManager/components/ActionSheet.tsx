@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { SelectableListOption } from "@/components";
 import { motion } from "motion/react";
@@ -26,6 +26,9 @@ export const RootContainer = styled(motion.div)<RootContainerProps>`
   bottom: 0;
   left: 0;
   right: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
 `;
 
 interface ContentTransitionContainerProps {
@@ -36,25 +39,30 @@ interface ContentTransitionContainerProps {
 const ContentTransitionContainer = styled.div<ContentTransitionContainerProps>`
   position: relative;
   width: 100%;
-  padding: ${Unit.XS} 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: ${Unit.XXS} 0;
   background: linear-gradient(180deg, #bbbcbf 0%, #626770 11.69%, #626770 100%);
   box-shadow: 0 0px 4px black;
 `;
 
 const OptionText = styled.h3`
   margin: 0;
-  padding: ${Unit.XS} ${Unit.XXS};
-  font-size: 16px;
+  padding: 4px 6px;
+  font-size: 13px;
+  line-height: 1.2;
   background: linear-gradient(180deg, #ffffff 0%, #cbccce 48.44%, #dfdfdf 100%);
-  border: 3px solid #3e4249;
-  border-radius: 12px;
+  border: 2px solid #3e4249;
+  border-radius: 10px;
   text-shadow: 0px 0px 1px #505050;
 `;
 
 const OptionContainer = styled.div<{ $highlighted: boolean }>`
-  padding: ${Unit.XXS} ${Unit.MD};
+  padding: 2px ${Unit.SM};
   text-align: center;
-  border: 3px solid transparent;
+  border: 2px solid transparent;
 
   ${({ $highlighted }) =>
     $highlighted &&
@@ -65,12 +73,12 @@ const OptionContainer = styled.div<{ $highlighted: boolean }>`
           rgb(52, 122, 181) 100%
         ) !important;
         color: white !important;
-        border: 3px solid #ececec;
+        border: 2px solid #ececec;
       }
     `};
 
   :last-of-type {
-    margin-top: ${Unit.XXS};
+    margin-top: 2px;
 
     ${OptionText} {
       background: linear-gradient(
@@ -125,16 +133,26 @@ const ActionSheet = ({ viewStack, index, isHidden }: Props) => {
 
   useOptionSelect({ id: viewOptions.id, options, index: scrollIndex });
 
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const activeItem = listRef.current?.querySelector(
+      `[data-option-index="${scrollIndex}"]`
+    ) as HTMLElement | null;
+    activeItem?.scrollIntoView({ block: "nearest" });
+  }, [scrollIndex]);
+
   return (
     <RootContainer
       data-window-id={viewOptions.id}
       index={index}
       {...slideUpAnimation}
     >
-      <ContentTransitionContainer $isHidden={isHidden}>
+      <ContentTransitionContainer ref={listRef} $isHidden={isHidden}>
         {options.map((option, i) => (
           <OptionContainer
             key={`popup-option-${option.label}`}
+            data-option-index={i}
             $highlighted={scrollIndex === i}
           >
             <OptionText>{option.label}</OptionText>

@@ -55,7 +55,7 @@ const _NowPlayingView = () => {
     const queueOptions: SelectableListOption[] = [
       ...queue.map((song, idx) => ({
         type: "action" as const,
-        label: `${idx === queuePosition ? "▶ " : ""}${song.name}`,
+        label: `${idx === queuePosition ? "• " : ""}${song.name}`,
         sublabel: song.artistName ?? "YouTube Music",
         isSelected: idx === queuePosition,
         onSelect: () => void jumpToQueueIndex(idx),
