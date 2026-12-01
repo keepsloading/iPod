@@ -4,25 +4,10 @@ import { useDebouncedCallback } from "use-debounce";
 import { SelectableListOption } from "@/components";
 import { ViewId } from "@/components/views/registry";
 import useHapticFeedback from "@/hooks/useHapticFeedback";
-import { IpodEvent, ScrollEventDetail } from "@/utils/events";
-import { VELOCITY_SKIP_THRESHOLDS } from "@/components/ClickWheel/constants";
+import { IpodEvent } from "@/utils/events";
+import { getSkipCount } from "@/components/ClickWheel/getSkipCount";
 
 import { useEventListener, useViewContext } from "@/hooks";
-
-const getSkipCount = (event: Event): number => {
-  const velocity =
-    event instanceof CustomEvent
-      ? (event as CustomEvent<ScrollEventDetail>).detail?.velocity ?? 0
-      : 0;
-
-  let skip = 1;
-  for (const tier of VELOCITY_SKIP_THRESHOLDS) {
-    if (velocity >= tier.minVelocity) {
-      skip = tier.skip;
-    }
-  }
-  return skip;
-};
 
 /** Gets the initial index for the scroll position. If there is a selected option,
  * this will initialize our initial scroll position at the selectedOption  */

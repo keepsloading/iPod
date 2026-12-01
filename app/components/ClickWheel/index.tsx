@@ -30,9 +30,7 @@ import { useLongPressHandler } from "@/hooks/navigation/useLongPressHandler";
 import { Screen } from "@/utils/constants";
 import {
   ANGLE_OFFSET_THRESHOLD,
-  PAN_THRESHOLD,
   TOUCH_ANGLE_OFFSET_THRESHOLD,
-  TOUCH_PAN_THRESHOLD,
   VELOCITY_TIMEOUT_MS,
 } from "./constants";
 import { ScrollDirection } from "./sharedTypes";
@@ -209,8 +207,7 @@ export const ClickWheel = () => {
           velocityRef.current = 0;
         } else {
           const rawVelocity = 1000 / timeSinceLastTick;
-          velocityRef.current =
-            (15 * velocityRef.current + rawVelocity) / 16;
+          velocityRef.current = (15 * velocityRef.current + rawVelocity) / 16;
         }
 
         lastScrollTimeRef.current = now;
@@ -223,34 +220,15 @@ export const ClickWheel = () => {
     [triggerClickSound]
   );
 
-  const handlePanEnd = useCallback(
-    (event: PointerEvent, info: PanInfo) => {
-      const deltaX = info.offset.x;
-      const deltaY = info.offset.y;
-      const distance = Math.sqrt(deltaX ** 2 + deltaY ** 2);
+  const handlePanEnd = useCallback(() => {
+    velocityRef.current = 0;
+    lastScrollTimeRef.current = 0;
+    lastDirectionRef.current = null;
 
-      const panThreshold = isTouchRef.current
-        ? TOUCH_PAN_THRESHOLD
-        : PAN_THRESHOLD;
-      const isPressEvent = !hasScrolledRef.current && distance < panThreshold;
-
-      if (isPressEvent) {
-        handleWheelPress({
-          x: event.clientX,
-          y: event.clientY,
-        });
-      }
-
-      velocityRef.current = 0;
-      lastScrollTimeRef.current = 0;
-      lastDirectionRef.current = null;
-
-      setTimeout(() => {
-        hasScrolledRef.current = false;
-      }, 50);
-    },
-    [handleWheelPress]
-  );
+    setTimeout(() => {
+      hasScrolledRef.current = false;
+    }, 50);
+  }, []);
 
   const handlePanStart = useCallback((event: PointerEvent) => {
     isTouchRef.current = event.pointerType === "touch";

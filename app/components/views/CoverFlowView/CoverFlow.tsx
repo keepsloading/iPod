@@ -7,6 +7,7 @@ import { useEventListener, useViewContext } from "@/hooks";
 import styled from "styled-components";
 
 import AlbumCover from "./AlbumCover";
+import { getSkipCount } from "@/components/ClickWheel/getSkipCount";
 import { IpodEvent } from "@/utils/events";
 
 export type Point = {
@@ -75,16 +76,19 @@ const CoverFlow = ({ albums }: Props) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [selectedAlbum, setSelectedAlbum] = useState<MediaApi.Album>();
   const [playingAlbum, setPlayingAlbum] = useState(false);
-  const { hideView, setHeaderTitle } = useViewContext();
+  const { hideView, setHeaderTitle, viewStack } = useViewContext();
+  const isActive = viewStack[viewStack.length - 1]?.id === "coverFlow";
 
   const selectAlbum = useCallback(() => {
+    if (!isActive) return;
     if (!selectedAlbum) {
       const album = albums[activeIndex];
       setSelectedAlbum(album);
     }
-  }, [activeIndex, albums, selectedAlbum]);
+  }, [activeIndex, albums, isActive, selectedAlbum]);
 
   const handleMenuClick = useCallback(() => {
+    if (!isActive) return;
     if (selectedAlbum && playingAlbum) {
       setPlayingAlbum(false);
       setHeaderTitle("Cover Flow");
@@ -94,19 +98,31 @@ const CoverFlow = ({ albums }: Props) => {
     } else {
       hideView();
     }
-  }, [hideView, playingAlbum, selectedAlbum, setHeaderTitle]);
+  }, [hideView, isActive, playingAlbum, selectedAlbum, setHeaderTitle]);
 
-  const forwardScroll = useCallback(() => {
-    if (activeIndex < albums.length - 1 && !selectedAlbum && !playingAlbum) {
-      setActiveIndex(activeIndex + 1);
-    }
-  }, [activeIndex, albums.length, playingAlbum, selectedAlbum]);
+  const forwardScroll = useCallback(
+    (event: Event) => {
+      const skip = getSkipCount(event);
+      setActiveIndex((index) =>
+        isActive && albums.length && !selectedAlbum && !playingAlbum
+          ? Math.min(index + skip, albums.length - 1)
+          : index
+      );
+    },
+    [albums.length, isActive, playingAlbum, selectedAlbum]
+  );
 
-  const backwardScroll = useCallback(() => {
-    if (activeIndex > 0 && !selectedAlbum && !playingAlbum) {
-      setActiveIndex(activeIndex - 1);
-    }
-  }, [activeIndex, playingAlbum, selectedAlbum]);
+  const backwardScroll = useCallback(
+    (event: Event) => {
+      const skip = getSkipCount(event);
+      setActiveIndex((index) =>
+        isActive && !selectedAlbum && !playingAlbum
+          ? Math.max(index - skip, 0)
+          : index
+      );
+    },
+    [isActive, playingAlbum, selectedAlbum]
+  );
 
   const updateMidpoint = useCallback(() => {
     if (containerRef.current) {

@@ -92,6 +92,28 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   const youtubeStartedAt = useRef<number | undefined>(undefined);
   const isPlayingRef = useRef(false);
   isPlayingRef.current = playbackInfo.isPlaying;
+  const wasPlayingBeforeHiddenRef = useRef(false);
+  const keepAliveAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const startKeepAliveAudio = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if (!keepAliveAudioRef.current) {
+      // Keep Android's Media Session on the parent page so its actions reach our handlers.
+      const audio = new Audio(
+        "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"
+      );
+      audio.loop = true;
+      audio.volume = 0.001;
+      keepAliveAudioRef.current = audio;
+    }
+    void keepAliveAudioRef.current.play().catch(() => {});
+  }, []);
+
+  const stopKeepAliveAudio = useCallback(() => {
+    keepAliveAudioRef.current?.pause();
+  }, []);
+
+  useEffect(() => () => stopKeepAliveAudio(), [stopKeepAliveAudio]);
 
   const hasNowPlayingItem = !!nowPlayingItem;
 
@@ -126,6 +148,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     ) => {
       const song = songs[index];
       if (!song) return;
+      startKeepAliveAudio();
       youtubeStartedAt.current = Date.now();
       setNowPlayingItem({
         ...song,
@@ -139,7 +162,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         duration: song.duration,
       });
     },
-    []
+    [startKeepAliveAudio]
   );
 
   const play = useCallback(
@@ -236,6 +259,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   }, [syncQueueState]);
 
   const pause = useCallback(async () => {
+    stopKeepAliveAudio();
     sendYoutubeCommand("pauseVideo");
     youtubeStartedAt.current = undefined;
     setPlaybackInfo((state) => ({
@@ -243,7 +267,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       isPlaying: false,
       isPaused: true,
     }));
-  }, [sendYoutubeCommand]);
+  }, [sendYoutubeCommand, stopKeepAliveAudio]);
 
   const togglePlayPause = useCallback(async () => {
     if (!hasNowPlayingItem) {
@@ -253,8 +277,10 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     const currentlyPlaying = isPlayingRef.current;
     sendYoutubeCommand(currentlyPlaying ? "pauseVideo" : "playVideo");
     if (currentlyPlaying) {
+      stopKeepAliveAudio();
       youtubeStartedAt.current = undefined;
     } else {
+      startKeepAliveAudio();
       youtubeStartedAt.current = Date.now();
     }
     setPlaybackInfo((state) => ({
@@ -262,7 +288,12 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       isPlaying: !currentlyPlaying,
       isPaused: currentlyPlaying,
     }));
-  }, [hasNowPlayingItem, sendYoutubeCommand]);
+  }, [
+    hasNowPlayingItem,
+    sendYoutubeCommand,
+    startKeepAliveAudio,
+    stopKeepAliveAudio,
+  ]);
 
   const skipNext = useCallback(async () => {
     if (!nowPlayingItem) {
@@ -392,13 +423,14 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   );
 
   const reset = useCallback(() => {
+    stopKeepAliveAudio();
     sendYoutubeCommand("stopVideo");
     syncQueueState([], 0);
     youtubeStartedAt.current = undefined;
 
     setNowPlayingItem(undefined);
     setPlaybackInfo(defaultPlaybackInfoState);
-  }, [sendYoutubeCommand, syncQueueState]);
+  }, [sendYoutubeCommand, stopKeepAliveAudio, syncQueueState]);
 
   const handleSetShuffleMode = useCallback(
     async (mode: ShuffleMode) => {
@@ -490,14 +522,20 @@ export const AudioPlayerProvider = ({ children }: Props) => {
                 : prev.currentTime;
             const boundedTime =
               nextDuration > 0 ? Math.min(nextTime, nextDuration) : nextTime;
-            const nextIsPlaying =
-              info.playerState === 1
+            const staleBackgroundPause =
+              info.playerState === 2 &&
+              wasPlayingBeforeHiddenRef.current &&
+              document.visibilityState === "hidden";
+            const nextIsPlaying = staleBackgroundPause
+              ? prev.isPlaying
+              : info.playerState === 1
                 ? true
                 : info.playerState === 2 || info.playerState === 0
                   ? false
                   : prev.isPlaying;
-            const nextIsPaused =
-              info.playerState === 2
+            const nextIsPaused = staleBackgroundPause
+              ? prev.isPaused
+              : info.playerState === 2
                 ? true
                 : info.playerState === 1 ||
                     info.playerState === 0 ||
@@ -539,7 +577,14 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         }
         if (data?.event === "onStateChange") {
           const state = Number(data.info);
-          if (state === 1 || state === 2 || state === 3 || state === 0) {
+          const staleBackgroundPause =
+            state === 2 &&
+            wasPlayingBeforeHiddenRef.current &&
+            document.visibilityState === "hidden";
+          if (
+            !staleBackgroundPause &&
+            (state === 1 || state === 2 || state === 3 || state === 0)
+          ) {
             setPlaybackInfo((previous) => ({
               ...previous,
               isPlaying:
@@ -580,7 +625,10 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   // Keep background playback active when switching apps or locking screen on Android/Brave
   useEffect(() => {
     const handleVisibilityChange = () => {
+      wasPlayingBeforeHiddenRef.current =
+        document.visibilityState === "hidden" && isPlayingRef.current;
       if (document.visibilityState === "hidden" && isPlayingRef.current) {
+        startKeepAliveAudio();
         setTimeout(() => {
           if (isPlayingRef.current) {
             sendYoutubeCommand("playVideo");
@@ -591,7 +639,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () =>
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [sendYoutubeCommand]);
+  }, [sendYoutubeCommand, startKeepAliveAudio]);
 
   // Register Media Session API for laptop/OS media keys and Android lockscreen controls
   useEffect(() => {
