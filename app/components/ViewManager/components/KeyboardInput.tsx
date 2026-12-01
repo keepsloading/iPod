@@ -219,7 +219,9 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
 
   const submitText = useCallback(() => {
     const now = Date.now();
-    if (now - lastSubmitAtRef.current < 250) return;
+    // Android can emit both Enter keydown and form submit for one action.
+    // Deduplicate that paired event without blocking a quick retry.
+    if (now - lastSubmitAtRef.current < 50) return;
     lastSubmitAtRef.current = now;
     const value = inputRef.current?.value ?? text;
     viewOptions.onEnterPress?.(value);
