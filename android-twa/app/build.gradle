@@ -1,0 +1,53 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.keepsloading.ipod.twa"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.keepsloading.ipod.twa"
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+
+        manifestPlaceholders = [
+            hostName: "ipod-classic.aceso-6c492cb62d.workers.dev",
+            defaultUrl: "https://ipod-classic.aceso-6c492cb62d.workers.dev/ipod",
+            launcherName: "iPod",
+            assetStatements: '[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "android_app", "package_name": "com.keepsloading.ipod.twa", "sha256_cert_fingerprints": ["F2:E4:68:F6:AF:F1:D5:B8:39:D3:58:C0:E4:DF:42:30:B1:C1:30:85:A1:0A:7A:99:E8:4F:14:B3:06:C9:2E:6A"] } }]'
+        ]
+    }
+
+    signingConfigs {
+        release {
+            def ksFile = file("../ipod-twa.jks")
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword System.getenv("TWA_KEYSTORE_PASSWORD") ?: "ipodtwa123"
+                keyAlias System.getenv("TWA_KEY_ALIAS") ?: "ipod"
+                keyPassword System.getenv("TWA_KEY_PASSWORD") ?: "ipodtwa123"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (file("../ipod-twa.jks").exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}

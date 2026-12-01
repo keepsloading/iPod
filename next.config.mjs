@@ -19,6 +19,15 @@ const nextConfig = {
   experimental: {
     useTypeScriptCli: true,
   },
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/assetlinks.json",
+        destination: "/ipod/api/assetlinks",
+        basePath: false,
+      },
+    ];
+  },
 };
 
 export default analyzer(nextConfig);

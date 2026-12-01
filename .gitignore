@@ -39,3 +39,7 @@ yarn-error.log*
 .open-next
 .dev.vars
 .wrangler
+
+android-twa/ipod-twa.jks
+android-twa/.gradle/
+android-twa/app/build/

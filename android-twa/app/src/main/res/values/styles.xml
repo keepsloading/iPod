@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.TwaSplash" parent="android:Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/black</item>
+    </style>
+</resources>

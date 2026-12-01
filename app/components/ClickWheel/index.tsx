@@ -285,6 +285,16 @@ export const ClickWheel = () => {
     ) {
       return;
     }
+    if (
+      event.key === "ArrowUp" ||
+      event.key === "ArrowDown" ||
+      event.key === "ArrowLeft" ||
+      event.key === "ArrowRight" ||
+      event.key === " " ||
+      event.key === "Spacebar"
+    ) {
+      event.preventDefault();
+    }
     dispatchKeyboardEvent(event.key);
   }, []);
 

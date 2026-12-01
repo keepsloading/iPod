@@ -12,7 +12,10 @@ import { IpodEvent } from "@/utils/events";
 const Container = styled.div`
   position: relative;
   width: 100%;
-  padding: 0 ${Unit.MD} ${Unit.MD};
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 ${Unit.MD};
 `;
 
 interface ContainerProps {

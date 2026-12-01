@@ -152,6 +152,17 @@ const NowPlaying = ({ hideArtwork, onHide }: Props) => {
               src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(nowPlayingItem.id)}?autoplay=1&playsinline=1&controls=1&enablejsapi=1&rel=0`}
               allow="autoplay; encrypted-media; picture-in-picture; web-share"
               allowFullScreen
+              onLoad={(event) => {
+                const frame = event.currentTarget;
+                frame.contentWindow?.postMessage(
+                  JSON.stringify({
+                    event: "listening",
+                    id: 1,
+                    channel: "widget",
+                  }),
+                  "https://www.youtube-nocookie.com"
+                );
+              }}
             />
           </ArtworkContainer>
         ) : (

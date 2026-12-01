@@ -427,13 +427,64 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   useEventListener<IpodEvent>("forwardclick", handleSkipNext);
   useEventListener<IpodEvent>("backwardclick", handleSkipPrevious);
 
-  // Auto-advance or repeat when YouTube iframe finishes a track
+  // Sync real currentTime/duration/state and auto-advance from YouTube iframe
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== "https://www.youtube-nocookie.com") return;
       try {
         const data =
           typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (data?.event === "infoDelivery" && data?.info) {
+          const info = data.info as {
+            currentTime?: number;
+            duration?: number;
+            playerState?: number;
+          };
+          setPlaybackInfo((prev) => {
+            const nextDuration =
+              typeof info.duration === "number" && info.duration > 0
+                ? info.duration
+                : prev.duration;
+            const nextTime =
+              typeof info.currentTime === "number"
+                ? info.currentTime
+                : prev.currentTime;
+            const boundedTime =
+              nextDuration > 0 ? Math.min(nextTime, nextDuration) : nextTime;
+            const nextIsPlaying =
+              typeof info.playerState === "number"
+                ? info.playerState === 1
+                : prev.isPlaying;
+            const nextIsPaused =
+              typeof info.playerState === "number"
+                ? info.playerState === 2
+                : prev.isPaused;
+            const nextIsLoading =
+              typeof info.playerState === "number"
+                ? info.playerState === 3
+                : prev.isLoading;
+            return {
+              ...prev,
+              currentTime: boundedTime,
+              duration: nextDuration,
+              timeRemaining: Math.max(nextDuration - boundedTime, 0),
+              percent:
+                nextDuration > 0 ? (boundedTime / nextDuration) * 100 : 0,
+              isPlaying: nextIsPlaying,
+              isPaused: nextIsPaused,
+              isLoading: nextIsLoading,
+            };
+          });
+          if (info.playerState === 0) {
+            if (repeatMode === "one") {
+              void seekToTime(0);
+              sendYoutubeCommand("playVideo");
+            } else {
+              void skipNext();
+            }
+          }
+          return;
+        }
         if (data?.event === "onStateChange" && data?.info === 0) {
           if (repeatMode === "one") {
             void seekToTime(0);
@@ -449,6 +500,45 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
   }, [repeatMode, seekToTime, sendYoutubeCommand, skipNext]);
+
+  // Register Media Session API for laptop/OS media keys and Android lockscreen controls
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {
+      return;
+    }
+    const ms = navigator.mediaSession;
+    if (nowPlayingItem) {
+      ms.metadata = new MediaMetadata({
+        title: nowPlayingItem.name,
+        artist: nowPlayingItem.artistName ?? "YouTube Music",
+        album: nowPlayingItem.albumName ?? "",
+        artwork: nowPlayingItem.artwork?.url
+          ? [{ src: nowPlayingItem.artwork.url }]
+          : [],
+      });
+      ms.playbackState = playbackInfo.isPlaying ? "playing" : "paused";
+    } else {
+      ms.metadata = null;
+      ms.playbackState = "none";
+    }
+    ms.setActionHandler("play", () => void togglePlayPause());
+    ms.setActionHandler("pause", () => void pause());
+    ms.setActionHandler("nexttrack", () => void skipNext());
+    ms.setActionHandler("previoustrack", () => void skipPrevious());
+    ms.setActionHandler("seekto", (details) => {
+      if (typeof details.seekTime === "number") {
+        void seekToTime(details.seekTime);
+      }
+    });
+  }, [
+    nowPlayingItem,
+    pause,
+    playbackInfo.isPlaying,
+    seekToTime,
+    skipNext,
+    skipPrevious,
+    togglePlayPause,
+  ]);
 
   // Initialize volume when YouTube Music is authorized
   useEffect(() => {

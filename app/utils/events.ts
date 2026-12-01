@@ -103,10 +103,18 @@ export const dispatchKeyboardEvent = (key: string) => {
       break;
     case " ":
     case "Spacebar":
+    case "MediaPlayPause":
       dispatchPlayPauseClickEvent();
       break;
     case "Escape":
+    case "Backspace":
       dispatchMenuClickEvent();
+      break;
+    case "MediaTrackNext":
+      dispatchForwardClickEvent();
+      break;
+    case "MediaTrackPrevious":
+      dispatchBackClickEvent();
       break;
   }
 };
