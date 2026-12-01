@@ -661,6 +661,61 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ authorized });
   }
 
+  if (action === "stream") {
+    const id = request.nextUrl.searchParams.get("id");
+    if (!id || !/^[\w-]{1,32}$/.test(id)) {
+      return apiError("A valid video ID is required.", 400);
+    }
+    try {
+      const iosClient = await Innertube.create({
+        client_type: ClientType.IOS,
+        retrieve_player: false,
+      });
+      const info = await iosClient.getBasicInfo(id);
+      const format = info.chooseFormat({ type: "audio", quality: "best" });
+      if (!format?.url) {
+        return apiError("No audio stream available for this track.", 404);
+      }
+      const upstreamHeaders: Record<string, string> = {};
+      const range = request.headers.get("range");
+      if (range) {
+        upstreamHeaders["Range"] = range;
+      }
+      const mediaRes = await fetch(format.url, {
+        headers: upstreamHeaders,
+      });
+      if (!mediaRes.ok && mediaRes.status !== 206) {
+        return apiError(
+          `Upstream audio stream failed (${mediaRes.status}).`,
+          502
+        );
+      }
+      const headers = new Headers();
+      headers.set(
+        "Content-Type",
+        mediaRes.headers.get("Content-Type") ??
+          format.mime_type?.split(";")[0] ??
+          "audio/mp4"
+      );
+      headers.set("Accept-Ranges", "bytes");
+      const contentLength = mediaRes.headers.get("Content-Length");
+      if (contentLength) headers.set("Content-Length", contentLength);
+      const contentRange = mediaRes.headers.get("Content-Range");
+      if (contentRange) headers.set("Content-Range", contentRange);
+      headers.set("Cache-Control", "private, max-age=300");
+
+      return new NextResponse(mediaRes.body, {
+        status: mediaRes.status,
+        headers,
+      });
+    } catch (error) {
+      return apiError(
+        error instanceof Error ? error.message : "Failed to stream audio.",
+        502
+      );
+    }
+  }
+
   const tokens = readJsonCookie<StoredTokens>(tokenCookie);
   if (!isValidStoredTokens(tokens) || !tokens) {
     return apiError("Connect your YouTube account to continue.", 401);
@@ -690,53 +745,6 @@ export async function GET(request: NextRequest) {
     };
     let data: unknown;
     switch (action) {
-      case "stream": {
-        const id = request.nextUrl.searchParams.get("id");
-        if (!id || !/^[\w-]{1,32}$/.test(id)) {
-          return apiError("A valid video ID is required.", 400);
-        }
-        const iosClient = await Innertube.create({
-          client_type: ClientType.IOS,
-          retrieve_player: false,
-        });
-        const info = await iosClient.getBasicInfo(id);
-        const format = info.chooseFormat({ type: "audio", quality: "best" });
-        if (!format?.url) {
-          return apiError("No audio stream available for this track.", 404);
-        }
-        const upstreamHeaders: Record<string, string> = {};
-        const range = request.headers.get("range");
-        if (range) {
-          upstreamHeaders["Range"] = range;
-        }
-        const mediaRes = await fetch(format.url, {
-          headers: upstreamHeaders,
-        });
-        if (!mediaRes.ok && mediaRes.status !== 206) {
-          return apiError(
-            `Upstream audio stream failed (${mediaRes.status}).`,
-            502
-          );
-        }
-        const headers = new Headers();
-        headers.set(
-          "Content-Type",
-          mediaRes.headers.get("Content-Type") ??
-            format.mime_type?.split(";")[0] ??
-            "audio/mp4"
-        );
-        headers.set("Accept-Ranges", "bytes");
-        const contentLength = mediaRes.headers.get("Content-Length");
-        if (contentLength) headers.set("Content-Length", contentLength);
-        const contentRange = mediaRes.headers.get("Content-Range");
-        if (contentRange) headers.set("Content-Range", contentRange);
-        headers.set("Cache-Control", "private, max-age=300");
-
-        return new NextResponse(mediaRes.body, {
-          status: mediaRes.status,
-          headers,
-        });
-      }
       case "search": {
         const query = request.nextUrl.searchParams.get("q")?.trim();
         if (!query) return apiError("A search query is required.", 400);
