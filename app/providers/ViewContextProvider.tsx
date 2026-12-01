@@ -99,12 +99,9 @@ export const ipodHistorySync = {
   push() {
     if (typeof window === "undefined") return;
     this.pushedDepth += 1;
-    const base = window.location.pathname + window.location.search;
-    window.history.pushState(
-      { ipodDepth: this.pushedDepth },
-      "",
-      `${base}#v=${this.pushedDepth}`
-    );
+    // A real fragment navigation gives Android's browser/PWA back handling a
+    // native same-document history entry and also emits hashchange as fallback.
+    window.location.hash = `v=${this.pushedDepth}`;
   },
   pop(count = 1) {
     if (typeof window === "undefined" || this.pushedDepth <= 0 || count <= 0) {
@@ -174,8 +171,36 @@ const ViewContextProvider = ({ children }: Props) => {
       });
     };
 
+    // Some Android WebViews report a fragment traversal through hashchange
+    // without delivering popstate. Reconcile by URL depth; when both events
+    // fire, the second is a no-op because the depth has already been updated.
+    const handleHashChange = () => {
+      const match = window.location.hash.match(/^#v=(\d+)$/);
+      const targetDepth = match ? Number(match[1]) : 0;
+      const steps = ipodHistorySync.pushedDepth - targetDepth;
+      if (steps <= 0) return;
+
+      ipodHistorySync.pushedDepth = targetDepth;
+      setViewContextState((prevState) => {
+        const nextStack = prevState.viewStack.slice(
+          0,
+          Math.max(1, prevState.viewStack.length - steps)
+        );
+        const topView = nextStack[nextStack.length - 1];
+        return {
+          ...prevState,
+          viewStack: nextStack,
+          headerTitle: getHeaderTitleForView(topView) ?? prevState.headerTitle,
+        };
+      });
+    };
+
     window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    window.addEventListener("hashchange", handleHashChange);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("hashchange", handleHashChange);
+    };
   }, []);
 
   return (

@@ -2,7 +2,12 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { ClientType, Innertube, YTNodes, type OAuth2Tokens } from "youtubei.js";
+import {
+  ClientType,
+  Innertube,
+  YTNodes,
+  type OAuth2Tokens,
+} from "youtubei.js/cf-worker";
 
 const TOKEN_COOKIE = "ipod-youtube-music-tokens";
 const DEVICE_COOKIE = "ipod-youtube-music-device";
@@ -224,10 +229,10 @@ const extractTvPlaylists = (items: unknown[]): MediaApi.Playlist[] => {
     const title =
       typeof record.title === "string"
         ? record.title
-        : record.title?.toString?.() ??
+        : (record.title?.toString?.() ??
           (typeof record.metadata?.title === "string"
             ? record.metadata.title
-            : record.metadata?.title?.toString?.());
+            : record.metadata?.title?.toString?.()));
     const artwork =
       record.thumbnails?.at(-1)?.url ??
       record.content_image?.primary_thumbnail?.image?.[0]?.url ??
@@ -281,6 +286,21 @@ const extractTvSongs = (items: unknown[]): MediaApi.Song[] => {
     });
   }
   return songs;
+};
+
+const getTvLibraryFallback = async (innertube: Innertube) => {
+  const [feed, library] = await Promise.all([
+    innertube.getPlaylists().catch(() => undefined),
+    innertube.getLibrary().catch(() => undefined),
+  ]);
+  return {
+    songs: extractTvSongs(library?.liked_videos?.contents ?? []),
+    playlists: extractTvPlaylists([
+      ...(feed?.playlists ?? []),
+      ...(library?.playlists ?? []),
+      ...(library?.playlists_section?.contents ?? []),
+    ]),
+  };
 };
 
 const apiError = (message: string, status: number) =>
@@ -406,23 +426,25 @@ export async function GET(request: NextRequest) {
       }
       case "playlists": {
         const innertube = await getAuthClient();
+        let playlists: MediaApi.Playlist[] = [];
         try {
           const items = await getLibraryItems(innertube);
-          data = items
+          playlists = items
             .filter((item) => item.item_type === "playlist")
             .map(getPlaylist)
             .filter((item): item is NonNullable<typeof item> => !!item);
         } catch {
-          const [feed, lib] = await Promise.all([
-            innertube.getPlaylists().catch(() => undefined),
-            innertube.getLibrary().catch(() => undefined),
-          ]);
-          const playlists = extractTvPlaylists([
-            ...(feed?.playlists ?? []),
-            ...(lib?.playlists ?? []),
-            ...(lib?.playlists_section?.contents ?? []),
-          ]);
-          if (lib?.liked_videos && !playlists.some((p) => p.id === "LL")) {
+          // Try the TV endpoints below when the Music library parser fails.
+        }
+        // A TV OAuth library browse can succeed while returning no Music nodes.
+        // Run the TV playlist/library endpoints in that case as well as on error.
+        if (playlists.length === 0) {
+          const fallback = await getTvLibraryFallback(innertube);
+          playlists = fallback.playlists;
+          if (
+            fallback.songs.length > 0 &&
+            !playlists.some((p) => p.id === "LL")
+          ) {
             playlists.unshift({
               id: "LL",
               name: "Liked Videos",
@@ -431,22 +453,29 @@ export async function GET(request: NextRequest) {
               songs: [],
             });
           }
-          data = playlists;
         }
+        data = playlists;
         break;
       }
       case "library": {
         const innertube = await getAuthClient();
+        let libraryData: {
+          songs: MediaApi.Song[];
+          albums: MediaApi.Album[];
+          artists: MediaApi.Artist[];
+          playlists: MediaApi.Playlist[];
+        };
         try {
           const items = await getLibraryItems(innertube);
           const responsiveItems = items.filter(
             (item): item is YTNodes.MusicResponsiveListItem =>
               item instanceof YTNodes.MusicResponsiveListItem
           );
-          data = {
+          libraryData = {
             songs: getSongs(
               responsiveItems.filter(
-                (item) => item.item_type === "song" || item.item_type === "video"
+                (item) =>
+                  item.item_type === "song" || item.item_type === "video"
               )
             ),
             albums: items
@@ -467,21 +496,36 @@ export async function GET(request: NextRequest) {
               .filter((item): item is NonNullable<typeof item> => !!item),
           };
         } catch {
-          const [feed, lib] = await Promise.all([
-            innertube.getPlaylists().catch(() => undefined),
-            innertube.getLibrary().catch(() => undefined),
-          ]);
-          data = {
-            songs: extractTvSongs(lib?.liked_videos?.contents ?? []),
+          libraryData = {
+            songs: [],
             albums: [],
             artists: [],
-            playlists: extractTvPlaylists([
-              ...(feed?.playlists ?? []),
-              ...(lib?.playlists ?? []),
-              ...(lib?.playlists_section?.contents ?? []),
-            ]),
+            playlists: [],
           };
         }
+        if (
+          libraryData.songs.length === 0 &&
+          libraryData.albums.length === 0 &&
+          libraryData.artists.length === 0 &&
+          libraryData.playlists.length === 0
+        ) {
+          const fallback = await getTvLibraryFallback(innertube);
+          libraryData.songs = fallback.songs;
+          libraryData.playlists = fallback.playlists;
+          if (
+            fallback.songs.length > 0 &&
+            !libraryData.playlists.some((p) => p.id === "LL")
+          ) {
+            libraryData.playlists.unshift({
+              id: "LL",
+              name: "Liked Videos",
+              curatorName: "YouTube",
+              url: "https://music.youtube.com/playlist?list=LM",
+              songs: [],
+            });
+          }
+        }
+        data = libraryData;
         break;
       }
       case "album": {
