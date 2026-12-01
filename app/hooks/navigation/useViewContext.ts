@@ -11,6 +11,7 @@ import {
   KeyboardInstance,
   generatePopupId,
   generateActionSheetId,
+  ipodHistorySync,
 } from "@/providers/ViewContextProvider";
 
 /**
@@ -99,6 +100,7 @@ export const useViewContext = (): ViewContextHook => {
         headerTitle,
       };
 
+      ipodHistorySync.push();
       setViewContextState((prevViewState) => ({
         ...prevViewState,
         viewStack: [...prevViewState.viewStack, viewInstance],
@@ -116,6 +118,7 @@ export const useViewContext = (): ViewContextHook => {
         ...options,
       };
 
+      ipodHistorySync.push();
       setViewContextState((prevViewState) => ({
         ...prevViewState,
         viewStack: [...prevViewState.viewStack, viewInstance],
@@ -132,6 +135,7 @@ export const useViewContext = (): ViewContextHook => {
         ...options,
       };
 
+      ipodHistorySync.push();
       setViewContextState((prevViewState) => ({
         ...prevViewState,
         viewStack: [...prevViewState.viewStack, viewInstance],
@@ -147,6 +151,7 @@ export const useViewContext = (): ViewContextHook => {
         ...options,
       };
 
+      ipodHistorySync.push();
       setViewContextState((prevViewState) => ({
         ...prevViewState,
         viewStack: [...prevViewState.viewStack, viewInstance],
@@ -158,6 +163,7 @@ export const useViewContext = (): ViewContextHook => {
   const hideView = useCallback(
     (id?: string) => {
       if (viewContextState.viewStack.length === 1) return;
+      ipodHistorySync.pop(1);
       setViewContextState((prevViewState) => {
         const newViewStack = id
           ? prevViewState.viewStack.filter((view) => view.id !== id)
@@ -184,11 +190,12 @@ export const useViewContext = (): ViewContextHook => {
   );
 
   const resetViews = useCallback(() => {
+    ipodHistorySync.pop(Math.max(0, viewContextState.viewStack.length - 1));
     setViewContextState((prevState) => ({
       ...prevState,
       viewStack: prevState.viewStack.slice(0, 1),
     }));
-  }, [setViewContextState]);
+  }, [setViewContextState, viewContextState.viewStack.length]);
 
   const isViewActive = useCallback(
     (id: string) => {

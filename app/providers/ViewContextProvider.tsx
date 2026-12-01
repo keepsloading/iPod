@@ -1,4 +1,4 @@
-import { createContext, useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 
 import { SelectableListOption } from "@/components/SelectableList";
 import { SplitScreenPreview } from "@/components/previews";
@@ -93,6 +93,30 @@ export const ViewContext = createContext<ViewContextStateType>([
   () => {},
 ]);
 
+export const ipodHistorySync = {
+  pushedDepth: 0,
+  ignoringPopCount: 0,
+  push() {
+    if (typeof window === "undefined") return;
+    this.pushedDepth += 1;
+    const base = window.location.pathname + window.location.search;
+    window.history.pushState(
+      { ipodDepth: this.pushedDepth },
+      "",
+      `${base}#v=${this.pushedDepth}`
+    );
+  },
+  pop(count = 1) {
+    if (typeof window === "undefined" || this.pushedDepth <= 0 || count <= 0) {
+      return;
+    }
+    const steps = Math.min(count, this.pushedDepth);
+    this.pushedDepth -= steps;
+    this.ignoringPopCount += 1;
+    window.history.go(-steps);
+  },
+};
+
 interface Props {
   children: React.ReactNode;
 }
@@ -122,35 +146,18 @@ const ViewContextProvider = ({ children }: Props) => {
     preview: SplitScreenPreview.Music,
   });
 
-  const pushedDepthRef = useRef(0);
-  const ignoringPopCountRef = useRef(0);
-
-  // Sync browser history with viewStack depth so Android back button navigates back inside the app
   useEffect(() => {
-    const depth = Math.max(0, viewContextState.viewStack.length - 1);
-    const diff = depth - pushedDepthRef.current;
+    ipodHistorySync.pushedDepth = 0;
+    ipodHistorySync.ignoringPopCount = 0;
 
-    if (diff > 0) {
-      for (let i = 0; i < diff; i++) {
-        pushedDepthRef.current += 1;
-        window.history.pushState({ ipodDepth: pushedDepthRef.current }, "");
-      }
-    } else if (diff < 0) {
-      pushedDepthRef.current = depth;
-      ignoringPopCountRef.current += 1;
-      window.history.go(diff);
-    }
-  }, [viewContextState.viewStack.length]);
-
-  useEffect(() => {
     const handlePopState = () => {
-      if (ignoringPopCountRef.current > 0) {
-        ignoringPopCountRef.current -= 1;
+      if (ipodHistorySync.ignoringPopCount > 0) {
+        ipodHistorySync.ignoringPopCount -= 1;
         return;
       }
 
-      if (pushedDepthRef.current > 0) {
-        pushedDepthRef.current -= 1;
+      if (ipodHistorySync.pushedDepth > 0) {
+        ipodHistorySync.pushedDepth -= 1;
       }
 
       setViewContextState((prevState) => {
