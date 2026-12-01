@@ -102,9 +102,13 @@ export const ipodHistorySync = {
   push() {
     if (typeof window === "undefined") return;
     this.pushedDepth += 1;
-    // A real fragment navigation gives Android's browser/PWA back handling a
-    // native same-document history entry and also emits hashchange as fallback.
-    window.location.hash = `v=${this.pushedDepth}`;
+    // Add a same-document history entry without emitting hashchange. A hash
+    // assignment can race the fallback back handler and pop the view just added.
+    window.history.pushState(
+      window.history.state,
+      "",
+      `#v=${this.pushedDepth}`
+    );
   },
   pop(count = 1) {
     if (typeof window === "undefined" || this.pushedDepth <= 0 || count <= 0) {
