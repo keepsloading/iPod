@@ -9,7 +9,7 @@ import { ColorScheme } from "@/utils/colorScheme";
 import { SELECTED_SERVICE_KEY } from "@/utils/service";
 import { DeviceThemeName } from "@/utils/themes";
 
-type StreamingService = "apple" | "spotify";
+type StreamingService = "apple" | "spotify" | "youtube";
 export type ShuffleMode = "off" | "songs" | "albums";
 export type RepeatMode = "off" | "one" | "all";
 
@@ -24,6 +24,7 @@ export interface SettingsState {
   service?: StreamingService;
   isSpotifyAuthorized: boolean;
   isAppleAuthorized: boolean;
+  isYoutubeAuthorized: boolean;
   isOffline: boolean;
   colorScheme: ColorScheme;
   deviceTheme: DeviceThemeName;
@@ -46,6 +47,7 @@ export type SettingsHook = SettingsState & {
   isAuthorized: boolean;
   setIsSpotifyAuthorized: (val: boolean) => void;
   setIsAppleAuthorized: (val: boolean) => void;
+  setIsYoutubeAuthorized: (val: boolean) => void;
   setService: (service?: StreamingService) => void;
   setColorScheme: (colorScheme?: ColorScheme) => void;
   setDeviceTheme: (deviceTheme: DeviceThemeName) => void;
@@ -71,6 +73,15 @@ export const useSettings = (): SettingsHook => {
       setState((prevState) => ({
         ...prevState,
         isAppleAuthorized: val,
+      })),
+    [setState]
+  );
+
+  const setIsYoutubeAuthorized = useCallback(
+    (val: boolean) =>
+      setState((prevState) => ({
+        ...prevState,
+        isYoutubeAuthorized: val,
       })),
     [setState]
   );
@@ -148,9 +159,13 @@ export const useSettings = (): SettingsHook => {
 
   return {
     ...state,
-    isAuthorized: state.isAppleAuthorized || state.isSpotifyAuthorized,
+    isAuthorized:
+      state.isAppleAuthorized ||
+      state.isSpotifyAuthorized ||
+      state.isYoutubeAuthorized,
     setIsSpotifyAuthorized,
     setIsAppleAuthorized,
+    setIsYoutubeAuthorized,
     setService,
     setColorScheme,
     setDeviceTheme,
@@ -168,6 +183,7 @@ export const SettingsProvider = ({ children }: Props) => {
   const [settingsState, setSettingsState] = useState<SettingsState>({
     isAppleAuthorized: false,
     isSpotifyAuthorized: false,
+    isYoutubeAuthorized: false,
     isOffline: false,
     service: undefined,
     colorScheme: "default",

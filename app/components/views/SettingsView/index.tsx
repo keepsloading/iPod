@@ -11,6 +11,7 @@ import {
   useSettings,
   useSignInOptions,
   useSpotifySDK,
+  useYoutubeMusic,
   useViewContext,
 } from "@/hooks";
 
@@ -19,6 +20,7 @@ const THEMES = ["silver", "black", "u2"] as const;
 const SERVICE_LABELS = {
   apple: "Apple Music",
   spotify: "Spotify",
+  youtube: "YouTube Music",
 } as const;
 
 const formatCurrentLabel = (label: string, isCurrent: boolean) =>
@@ -34,6 +36,7 @@ const _SettingsView = () => {
     isAuthorized,
     isAppleAuthorized,
     isSpotifyAuthorized,
+    isYoutubeAuthorized,
     isOffline,
     service,
     deviceTheme,
@@ -47,6 +50,8 @@ const _SettingsView = () => {
   const { signIn: signInWithApple, signOut: signOutApple } = useMusicKit();
   const { signOut: signOutSpotify, signIn: signInWithSpotify } =
     useSpotifySDK();
+  const { signIn: signInWithYoutube, signOut: signOutYoutube } =
+    useYoutubeMusic();
   const signInOptions = useSignInOptions();
   const { reset } = useAudioPlayer();
   const { showPopup } = useViewContext();
@@ -99,8 +104,23 @@ const _SettingsView = () => {
         ),
         onSelect: createResetHandler(signInWithSpotify),
       },
+      {
+        type: "action",
+        isSelected: service === "youtube",
+        label: formatCurrentLabel(
+          SERVICE_LABELS.youtube,
+          service === "youtube"
+        ),
+        onSelect: createResetHandler(signInWithYoutube),
+      },
     ],
-    [service, createResetHandler, signInWithApple, signInWithSpotify]
+    [
+      service,
+      createResetHandler,
+      signInWithApple,
+      signInWithSpotify,
+      signInWithYoutube,
+    ]
   );
 
   const signOutOptions: SelectableListOption[] = useMemo(
@@ -115,13 +135,20 @@ const _SettingsView = () => {
         label: SERVICE_LABELS.spotify,
         onSelect: createSignOutHandler(SERVICE_LABELS.spotify, signOutSpotify),
       }),
+      ...getConditionalOption(isYoutubeAuthorized, {
+        type: "action",
+        label: SERVICE_LABELS.youtube,
+        onSelect: createSignOutHandler(SERVICE_LABELS.youtube, signOutYoutube),
+      }),
     ],
     [
       isAppleAuthorized,
       isSpotifyAuthorized,
+      isYoutubeAuthorized,
       createSignOutHandler,
       signOutApple,
       signOutSpotify,
+      signOutYoutube,
     ]
   );
 

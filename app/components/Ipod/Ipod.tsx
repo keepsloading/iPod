@@ -24,6 +24,7 @@ import { GlobalStyles } from "@/components/Ipod/GlobalStyles";
 import Script from "next/script";
 import { API_URL } from "@/utils/constants/api";
 import { SELECTED_SERVICE_KEY } from "@/utils/service";
+import { YouTubeMusicProvider } from "@/hooks";
 
 type Props = {
   appleAccessToken: string;
@@ -63,27 +64,29 @@ const Ipod = ({ appleAccessToken }: Props) => {
       <GlobalStyles />
       <SettingsProvider>
         <ViewContextProvider>
-          <SpotifySDKProvider>
-            <MusicKitProvider token={appleAccessToken}>
-              <AudioPlayerProvider>
-                <SettingsContext.Consumer>
-                  {([{ deviceTheme }]) => (
-                    <Shell $deviceTheme={deviceTheme}>
-                      <Sticker $deviceTheme={deviceTheme} />
-                      <Sticker2 $deviceTheme={deviceTheme} />
-                      <Sticker3 $deviceTheme={deviceTheme} />
-                      <ScreenContainer>
-                        <ViewManager />
-                      </ScreenContainer>
-                      <ClickWheelContainer>
-                        <ClickWheel />
-                      </ClickWheelContainer>
-                    </Shell>
-                  )}
-                </SettingsContext.Consumer>
-              </AudioPlayerProvider>
-            </MusicKitProvider>
-          </SpotifySDKProvider>
+          <YouTubeMusicProvider>
+            <SpotifySDKProvider>
+              <MusicKitProvider token={appleAccessToken}>
+                <AudioPlayerProvider>
+                  <SettingsContext.Consumer>
+                    {([{ deviceTheme }]) => (
+                      <Shell $deviceTheme={deviceTheme}>
+                        <Sticker $deviceTheme={deviceTheme} />
+                        <Sticker2 $deviceTheme={deviceTheme} />
+                        <Sticker3 $deviceTheme={deviceTheme} />
+                        <ScreenContainer>
+                          <ViewManager />
+                        </ScreenContainer>
+                        <ClickWheelContainer>
+                          <ClickWheel />
+                        </ClickWheelContainer>
+                      </Shell>
+                    )}
+                  </SettingsContext.Consumer>
+                </AudioPlayerProvider>
+              </MusicKitProvider>
+            </SpotifySDKProvider>
+          </YouTubeMusicProvider>
         </ViewContextProvider>
       </SettingsProvider>
       <Script

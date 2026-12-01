@@ -1,0 +1,579 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+import { NextRequest, NextResponse } from "next/server";
+import { ClientType, Innertube, YTNodes, type OAuth2Tokens } from "youtubei.js";
+
+const TOKEN_COOKIE = "ipod-youtube-music-tokens";
+const DEVICE_COOKIE = "ipod-youtube-music-device";
+const COOKIE_PATH = "/ipod";
+const TOKEN_MAX_AGE = 30 * 24 * 60 * 60;
+
+type DeviceState = {
+  client: { client_id: string; client_secret: string };
+  device_code: string;
+  interval: number;
+  expires_at: number;
+};
+
+const cookieOptions = (maxAge: number) => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: COOKIE_PATH,
+  maxAge,
+});
+
+const readJsonCookie = <T>(value?: string): T | undefined => {
+  if (!value) return undefined;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return undefined;
+  }
+};
+
+const createClient = async (tokens: OAuth2Tokens) => {
+  const innertube = await Innertube.create({
+    client_type: ClientType.TV,
+    retrieve_player: false,
+  });
+  let updatedTokens: OAuth2Tokens | undefined;
+  innertube.session.on("update-credentials", ({ credentials }) => {
+    updatedTokens = credentials;
+  });
+  await innertube.session.signIn(tokens);
+  return { innertube, getUpdatedTokens: () => updatedTokens };
+};
+
+const writeTokens = async (tokens: OAuth2Tokens) => {
+  const cookieStore = await cookies();
+  cookieStore.set(
+    TOKEN_COOKIE,
+    JSON.stringify(tokens),
+    cookieOptions(TOKEN_MAX_AGE)
+  );
+  cookieStore.delete(DEVICE_COOKIE);
+};
+
+const getSong = (
+  item: YTNodes.MusicResponsiveListItem | YTNodes.MusicTwoRowItem
+): MediaApi.Song | undefined => {
+  const videoId =
+    item instanceof YTNodes.MusicResponsiveListItem
+      ? (item.id ?? item.endpoint?.payload?.videoId)
+      : item.endpoint?.payload?.videoId;
+
+  if (typeof videoId !== "string" || !videoId) return undefined;
+
+  const isResponsive = item instanceof YTNodes.MusicResponsiveListItem;
+  const title = isResponsive ? item.title : item.title.toString();
+  const artistName = item.artists?.map((artist) => artist.name).join(", ");
+  const albumName = isResponsive ? item.album?.name : undefined;
+  const duration = isResponsive ? (item.duration?.seconds ?? 0) : 0;
+  const thumbnails = isResponsive ? item.thumbnails : item.thumbnail;
+  const artworkUrl = thumbnails.at(-1)?.url;
+
+  return {
+    id: videoId,
+    name: title ?? "Unknown track",
+    artistName,
+    albumName,
+    duration,
+    trackNumber: 0,
+    url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+    artwork: artworkUrl ? { url: artworkUrl } : undefined,
+  };
+};
+
+const getSongs = (
+  items: Iterable<YTNodes.MusicResponsiveListItem | YTNodes.MusicTwoRowItem>
+) => {
+  const songs = new Map<string, MediaApi.Song>();
+  for (const item of items) {
+    const song = getSong(item);
+    if (song) songs.set(song.id, song);
+  }
+  return Array.from(songs.values());
+};
+
+const getPlaylist = (
+  item: YTNodes.MusicTwoRowItem | YTNodes.MusicResponsiveListItem
+) => {
+  const id =
+    item instanceof YTNodes.MusicResponsiveListItem
+      ? (item.id ?? item.endpoint?.payload?.browseId)
+      : (item.id ?? item.endpoint?.payload?.browseId);
+  if (typeof id !== "string" || !id) return undefined;
+
+  const title =
+    item instanceof YTNodes.MusicResponsiveListItem
+      ? item.title
+      : item.title.toString();
+  const artwork =
+    item instanceof YTNodes.MusicResponsiveListItem
+      ? item.thumbnails.at(-1)?.url
+      : item.thumbnail.at(-1)?.url;
+  const curatorName =
+    item instanceof YTNodes.MusicResponsiveListItem
+      ? (item.author?.name ??
+        item.artists?.map((artist) => artist.name).join(", "))
+      : (item.author?.name ??
+        item.artists?.map((artist) => artist.name).join(", "));
+
+  return {
+    id,
+    name: title ?? "Untitled playlist",
+    curatorName: curatorName ?? "YouTube Music",
+    url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+    artwork: artwork ? { url: artwork } : undefined,
+    songs: [],
+  } satisfies MediaApi.Playlist;
+};
+
+const getAlbum = (
+  item: YTNodes.MusicTwoRowItem | YTNodes.MusicResponsiveListItem
+): MediaApi.Album | undefined => {
+  const id = item.id ?? item.endpoint?.payload?.browseId;
+  if (typeof id !== "string" || !id) return undefined;
+  const responsive = item instanceof YTNodes.MusicResponsiveListItem;
+  const artwork = responsive
+    ? item.thumbnails.at(-1)?.url
+    : item.thumbnail.at(-1)?.url;
+  const artistName = item.artists?.map((artist) => artist.name).join(", ");
+  return {
+    id,
+    name: responsive ? (item.title ?? "Untitled album") : item.title.toString(),
+    artistName,
+    url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+    artwork: artwork ? { url: artwork } : undefined,
+    songs: [],
+  };
+};
+
+const getArtist = (
+  item: YTNodes.MusicTwoRowItem | YTNodes.MusicResponsiveListItem
+): MediaApi.Artist | undefined => {
+  const id = item.id ?? item.endpoint?.payload?.browseId;
+  if (typeof id !== "string" || !id) return undefined;
+  const responsive = item instanceof YTNodes.MusicResponsiveListItem;
+  const artwork = responsive
+    ? item.thumbnails.at(-1)?.url
+    : item.thumbnail.at(-1)?.url;
+  return {
+    id,
+    name: responsive ? (item.title ?? "Unknown artist") : item.title.toString(),
+    url: `https://music.youtube.com/channel/${encodeURIComponent(id)}`,
+    artwork: artwork ? { url: artwork } : undefined,
+  };
+};
+
+const getLibraryItems = async (innertube: Innertube) => {
+  const library = await innertube.music.getLibrary();
+  const items: (YTNodes.MusicResponsiveListItem | YTNodes.MusicTwoRowItem)[] =
+    [];
+  for (const section of library.contents ?? []) {
+    const sectionItems =
+      section instanceof YTNodes.Grid
+        ? section.contents
+        : section instanceof YTNodes.MusicShelf
+          ? section.contents
+          : [];
+    for (const item of sectionItems) {
+      if (
+        item instanceof YTNodes.MusicResponsiveListItem ||
+        item instanceof YTNodes.MusicTwoRowItem
+      ) {
+        items.push(item);
+      }
+    }
+  }
+  return items;
+};
+
+const apiError = (message: string, status: number) =>
+  NextResponse.json({ error: message }, { status });
+
+export async function GET(request: NextRequest) {
+  const cookieStore = await cookies();
+  const tokenCookie = cookieStore.get(TOKEN_COOKIE)?.value;
+  const action = request.nextUrl.searchParams.get("action");
+
+  if (action === "status") {
+    const tokens = readJsonCookie<OAuth2Tokens>(tokenCookie);
+    const authorized = !!(
+      tokens?.access_token &&
+      tokens.refresh_token &&
+      tokens.expiry_date
+    );
+    if (tokenCookie && !authorized) cookieStore.delete(TOKEN_COOKIE);
+    return NextResponse.json({ authorized });
+  }
+
+  const tokens = readJsonCookie<OAuth2Tokens>(tokenCookie);
+  if (!tokens?.access_token || !tokens.refresh_token || !tokens.expiry_date) {
+    return apiError("Connect your YouTube account to continue.", 401);
+  }
+
+  try {
+    const { innertube, getUpdatedTokens } = await createClient(tokens);
+    let data: unknown;
+    switch (action) {
+      case "search": {
+        const query = request.nextUrl.searchParams.get("q")?.trim();
+        if (!query) return apiError("A search query is required.", 400);
+        if (query.length > 200)
+          return apiError("Search query is too long.", 400);
+
+        const results = await innertube.music.search(query);
+        data = {
+          songs: getSongs(results.songs?.contents ?? []),
+          albums: (results.albums?.contents ?? [])
+            .map(getAlbum)
+            .filter((item): item is NonNullable<typeof item> => !!item),
+          artists: (results.artists?.contents ?? [])
+            .map(getArtist)
+            .filter((item): item is NonNullable<typeof item> => !!item),
+          playlists: (results.playlists?.contents ?? [])
+            .map(getPlaylist)
+            .filter((item): item is NonNullable<typeof item> => !!item),
+        };
+        break;
+      }
+      case "discover": {
+        const home = await innertube.music.getHomeFeed();
+        const items: (
+          | YTNodes.MusicResponsiveListItem
+          | YTNodes.MusicTwoRowItem
+        )[] = [];
+        for (const section of home.sections ?? []) {
+          if (section instanceof YTNodes.MusicCarouselShelf) {
+            for (const item of section.contents) {
+              if (
+                item instanceof YTNodes.MusicResponsiveListItem ||
+                item instanceof YTNodes.MusicTwoRowItem
+              ) {
+                items.push(item);
+              }
+            }
+          }
+        }
+        const songs = getSongs(items);
+        data = { songs };
+        break;
+      }
+      case "playlists": {
+        const items = await getLibraryItems(innertube);
+        data = items
+          .filter((item) => item.item_type === "playlist")
+          .map(getPlaylist)
+          .filter((item): item is NonNullable<typeof item> => !!item);
+        break;
+      }
+      case "library": {
+        const items = await getLibraryItems(innertube);
+        const responsiveItems = items.filter(
+          (item): item is YTNodes.MusicResponsiveListItem =>
+            item instanceof YTNodes.MusicResponsiveListItem
+        );
+        data = {
+          songs: getSongs(
+            responsiveItems.filter(
+              (item) => item.item_type === "song" || item.item_type === "video"
+            )
+          ),
+          albums: items
+            .filter((item) => item.item_type === "album")
+            .map(getAlbum)
+            .filter((item): item is NonNullable<typeof item> => !!item),
+          artists: items
+            .filter(
+              (item) =>
+                item.item_type === "artist" ||
+                item.item_type === "library_artist"
+            )
+            .map(getArtist)
+            .filter((item): item is NonNullable<typeof item> => !!item),
+          playlists: items
+            .filter((item) => item.item_type === "playlist")
+            .map(getPlaylist)
+            .filter((item): item is NonNullable<typeof item> => !!item),
+        };
+        break;
+      }
+      case "album": {
+        const id = request.nextUrl.searchParams.get("id");
+        if (!id || !/^[\w-]{1,128}$/.test(id)) {
+          return apiError("A valid album ID is required.", 400);
+        }
+        const album = await innertube.music.getAlbum(id);
+        const header = album.header;
+        const artworkUrl =
+          header && "thumbnails" in header
+            ? header.thumbnails.at(-1)?.url
+            : header?.thumbnail?.contents.at(-1)?.url;
+        data = {
+          id,
+          name: header?.title?.toString() ?? "YouTube Music album",
+          artistName:
+            header && "author" in header ? header.author?.name : undefined,
+          url:
+            album.url ??
+            `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+          artwork: artworkUrl ? { url: artworkUrl } : undefined,
+          songs: getSongs(album.contents),
+        } satisfies MediaApi.Album;
+        break;
+      }
+      case "artist": {
+        const id = request.nextUrl.searchParams.get("id");
+        if (!id || !/^[\w-]{1,128}$/.test(id)) {
+          return apiError("A valid artist ID is required.", 400);
+        }
+        const artist = await innertube.music.getArtist(id);
+        data = artist.sections
+          .flatMap((section) => [...section.contents])
+          .filter(
+            (
+              item
+            ): item is
+              | YTNodes.MusicResponsiveListItem
+              | YTNodes.MusicTwoRowItem =>
+              item instanceof YTNodes.MusicResponsiveListItem ||
+              item instanceof YTNodes.MusicTwoRowItem
+          )
+          .filter((item) => item.item_type === "album")
+          .map(getAlbum)
+          .filter((item): item is NonNullable<typeof item> => !!item);
+        break;
+      }
+      case "playlist": {
+        const id = request.nextUrl.searchParams.get("id");
+        if (!id || !/^[\w-]{1,128}$/.test(id)) {
+          return apiError("A valid playlist ID is required.", 400);
+        }
+        const playlist = await innertube.music.getPlaylist(id);
+        const songs = getSongs(
+          (playlist.items ?? []).filter(
+            (item): item is YTNodes.MusicResponsiveListItem =>
+              item instanceof YTNodes.MusicResponsiveListItem
+          )
+        );
+        const header = playlist.header;
+        data = {
+          id,
+          name:
+            header && "title" in header
+              ? (header.title?.toString() ?? "YouTube Music playlist")
+              : "YouTube Music playlist",
+          curatorName: "YouTube Music",
+          url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+          artwork: playlist.background?.contents.at(-1)?.url
+            ? { url: playlist.background.contents.at(-1)!.url }
+            : undefined,
+          songs,
+        } satisfies MediaApi.Playlist;
+        break;
+      }
+      default:
+        return apiError("Unknown YouTube Music action.", 400);
+    }
+
+    const response = NextResponse.json(data);
+    const updatedTokens = getUpdatedTokens();
+    if (updatedTokens) {
+      response.cookies.set(
+        TOKEN_COOKIE,
+        JSON.stringify(updatedTokens),
+        cookieOptions(TOKEN_MAX_AGE)
+      );
+    }
+    return response;
+  } catch (error) {
+    console.error("[youtube-music] API request failed:", error);
+    return apiError(
+      error instanceof Error ? error.message : "YouTube Music request failed.",
+      502
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const action = request.nextUrl.searchParams.get("action");
+  const cookieStore = await cookies();
+
+  if (action === "login") {
+    try {
+      const innertube = await Innertube.create({
+        client_type: ClientType.TV,
+        retrieve_player: false,
+      });
+      const client = await innertube.session.oauth.getClientID();
+      innertube.session.oauth.client_id = client;
+      const device = await innertube.session.oauth.getDeviceAndUserCode();
+
+      if (
+        !/^https:\/\/(www\.)?(youtube\.com|google\.com)\//.test(
+          device.verification_url
+        )
+      ) {
+        return apiError("Google returned an unexpected verification URL.", 502);
+      }
+
+      const state: DeviceState = {
+        client,
+        device_code: device.device_code,
+        interval: device.interval,
+        expires_at: Date.now() + device.expires_in * 1000,
+      };
+      cookieStore.set(
+        DEVICE_COOKIE,
+        JSON.stringify(state),
+        cookieOptions(device.expires_in)
+      );
+
+      return NextResponse.json({
+        userCode: device.user_code,
+        verificationUrl: device.verification_url,
+        interval: device.interval,
+        expiresIn: device.expires_in,
+      });
+    } catch (error) {
+      console.error(
+        "[youtube-music] Could not start Google device authorization:",
+        error
+      );
+      return apiError(
+        "Could not start Google authorization. Check the deployment and try again.",
+        502
+      );
+    }
+  }
+
+  if (action === "poll") {
+    const state = readJsonCookie<DeviceState>(
+      cookieStore.get(DEVICE_COOKIE)?.value
+    );
+    if (!state || state.expires_at <= Date.now()) {
+      cookieStore.delete(DEVICE_COOKIE);
+      return apiError(
+        "The Google verification code expired. Start again.",
+        410
+      );
+    }
+
+    const response = await fetch("https://www.youtube.com/o/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_id: state.client.client_id,
+        client_secret: state.client.client_secret,
+        code: state.device_code,
+        grant_type: "http://oauth.net/grant_type/device/1.0",
+      }),
+    });
+
+    const result = (await response.json().catch(() => undefined)) as
+      | {
+          access_token?: string;
+          refresh_token?: string;
+          expires_in?: number;
+          scope?: string;
+          token_type?: string;
+          error?: string;
+        }
+      | undefined;
+
+    if (
+      result?.error === "authorization_pending" ||
+      result?.error === "slow_down"
+    ) {
+      if (result.error === "slow_down") {
+        state.interval += 5;
+        cookieStore.set(
+          DEVICE_COOKIE,
+          JSON.stringify(state),
+          cookieOptions(Math.ceil((state.expires_at - Date.now()) / 1000))
+        );
+      }
+      return NextResponse.json(
+        { pending: true },
+        { status: 202, headers: { "Retry-After": String(state.interval) } }
+      );
+    }
+    if (result?.error) {
+      cookieStore.delete(DEVICE_COOKIE);
+      return apiError("Google authorization was denied or expired.", 401);
+    }
+    if (
+      !response.ok ||
+      !result?.access_token ||
+      !result.refresh_token ||
+      !result.expires_in
+    ) {
+      cookieStore.delete(DEVICE_COOKIE);
+      console.error(
+        "[youtube-music] OAuth token exchange failed:",
+        response.status
+      );
+      return apiError("Google authorization could not be completed.", 502);
+    }
+
+    const tokens: OAuth2Tokens = {
+      access_token: result.access_token,
+      refresh_token: result.refresh_token,
+      expires_in: result.expires_in,
+      expiry_date: new Date(
+        Date.now() + result.expires_in * 1000
+      ).toISOString(),
+      scope: result.scope,
+      token_type: result.token_type,
+      client: state.client,
+    };
+    await writeTokens(tokens);
+    return NextResponse.json({ authorized: true });
+  }
+
+  if (action === "logout") {
+    const tokens = readJsonCookie<OAuth2Tokens>(
+      cookieStore.get(TOKEN_COOKIE)?.value
+    );
+    cookieStore.delete(TOKEN_COOKIE);
+    cookieStore.delete(DEVICE_COOKIE);
+
+    if (tokens?.access_token) {
+      try {
+        const response = await fetch(
+          "https://www.youtube.com/o/oauth2/revoke",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ token: tokens.access_token }),
+          }
+        );
+        if (!response.ok) {
+          console.error(
+            "[youtube-music] OAuth revocation rejected:",
+            response.status
+          );
+          return apiError(
+            "Signed out locally, but Google rejected token revocation. Revoke iPod.js from your Google Account permissions.",
+            502
+          );
+        }
+      } catch (error) {
+        console.error(
+          "[youtube-music] OAuth revocation request failed:",
+          error
+        );
+        return apiError(
+          "Signed out locally, but Google could not be asked to revoke the token. Revoke iPod.js from your Google Account permissions.",
+          502
+        );
+      }
+    }
+    return NextResponse.json({ signedOut: true });
+  }
+
+  return apiError("Unknown YouTube Music action.", 400);
+}

@@ -5,6 +5,7 @@ import {
   useMusicKit,
   useSettings,
   useSpotifyDataFetcher,
+  useYoutubeMusicDataFetcher,
 } from "@/hooks";
 
 interface UserLibraryProps {
@@ -74,15 +75,26 @@ export interface DataFetcher {
 const useResolvedFetcher = () => {
   const spotifyDataFetcher = useSpotifyDataFetcher();
   const appleDataFetcher = useMKDataFetcher();
-  const { service, isAppleAuthorized, isSpotifyAuthorized } = useSettings();
+  const {
+    service,
+    isAppleAuthorized,
+    isSpotifyAuthorized,
+    isYoutubeAuthorized,
+  } = useSettings();
   const { isConfigured } = useMusicKit();
+  const youtubeMusicDataFetcher = useYoutubeMusicDataFetcher();
 
   const enabled =
     (service === "apple" && isAppleAuthorized && isConfigured) ||
-    (service === "spotify" && isSpotifyAuthorized);
+    (service === "spotify" && isSpotifyAuthorized) ||
+    (service === "youtube" && isYoutubeAuthorized);
 
   const fetcher: DataFetcher =
-    service === "spotify" ? spotifyDataFetcher : appleDataFetcher;
+    service === "spotify"
+      ? spotifyDataFetcher
+      : service === "youtube"
+        ? youtubeMusicDataFetcher
+        : appleDataFetcher;
 
   return { fetcher, service, enabled };
 };

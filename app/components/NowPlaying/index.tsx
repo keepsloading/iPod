@@ -1,7 +1,12 @@
 import { useCallback } from "react";
 
 import { Controls } from "@/components";
-import { useAudioPlayer, useEffectOnce, useMKEventListener } from "@/hooks";
+import {
+  useAudioPlayer,
+  useEffectOnce,
+  useMKEventListener,
+  useSettings,
+} from "@/hooks";
 import styled from "styled-components";
 import { Unit } from "@/utils/constants";
 import * as Utils from "@/utils";
@@ -62,6 +67,13 @@ const Artwork = styled.img`
   border: 1px solid #f3f3f3;
 `;
 
+const YouTubeFrame = styled.iframe`
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: black;
+`;
+
 const InfoContainer = styled.div`
   flex: 1;
   margin: auto 0 auto clamp(0.5rem, 5vw, 0.5rem);
@@ -103,6 +115,7 @@ const NowPlaying = ({ hideArtwork, onHide }: Props) => {
     shuffleMode,
     repeatMode,
   } = useAudioPlayer();
+  const { service } = useSettings();
 
   const handlePlaybackChange = useCallback(
     ({ state }: { state: MusicKit.PlaybackStates }) => {
@@ -131,16 +144,28 @@ const NowPlaying = ({ hideArtwork, onHide }: Props) => {
         {repeatMode === "all" && <StatusEmoji>🔁</StatusEmoji>}
       </StatusBar>
       <MetadataContainer>
-        <ArtworkContainer $isHidden={hideArtwork}>
-          <Artwork
-            src={artworkUrl}
-            alt={
-              nowPlayingItem?.name
-                ? `${nowPlayingItem.name} album artwork`
-                : "Album artwork"
-            }
-          />
-        </ArtworkContainer>
+        {service === "youtube" && nowPlayingItem ? (
+          <ArtworkContainer>
+            <YouTubeFrame
+              id="youtube-music-player"
+              title={`YouTube Music: ${nowPlayingItem.name}`}
+              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(nowPlayingItem.id)}?autoplay=1&playsinline=1&controls=1&enablejsapi=1&rel=0`}
+              allow="autoplay; encrypted-media; picture-in-picture; web-share"
+              allowFullScreen
+            />
+          </ArtworkContainer>
+        ) : (
+          <ArtworkContainer $isHidden={hideArtwork}>
+            <Artwork
+              src={artworkUrl}
+              alt={
+                nowPlayingItem?.name
+                  ? `${nowPlayingItem.name} album artwork`
+                  : "Album artwork"
+              }
+            />
+          </ArtworkContainer>
+        )}
         <InfoContainer>
           <Text>{nowPlayingItem?.name}</Text>
           <Subtext>{nowPlayingItem?.artistName}</Subtext>

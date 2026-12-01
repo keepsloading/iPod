@@ -34,6 +34,7 @@ const Subtext = styled(Text)`
 
 const strings = {
   spotify: "Spotify",
+  youtube: "YouTube Music",
   apple: "Apple Music",
   none: "None",
   selected: "Selected service",
@@ -42,7 +43,8 @@ const strings = {
 const ServicePreview = () => {
   const { service } = useSettings();
 
-  const imgUrl = service === "spotify" ? spotifyIcon : appleMusicIcon;
+  const imgUrl =
+    service === "spotify" ? spotifyIcon : appleMusicIcon;
 
   const text = strings[service ?? "none"];
 

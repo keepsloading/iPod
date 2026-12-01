@@ -32,6 +32,14 @@ export const GlobalStyles = createGlobalStyle`
     }
   }
 
+  ${Screen.SM.MediaQuery} {
+    body {
+      height: 100dvh;
+      min-height: 100dvh;
+      overflow: hidden;
+    }
+  }
+
   @media (prefers-color-scheme: dark) {
     html {
       color-scheme: dark;

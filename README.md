@@ -4,7 +4,7 @@
 
 **The iPod Classic, rebuilt for the streaming era.**
 
-Spotify and Apple Music in a pixel-perfect iPod Classic, complete with click wheel, games, and themes.
+Spotify, Apple Music, and YouTube Music in a pixel-perfect iPod Classic, complete with click wheel, games, and themes.
 
 [Try it live](https://tannerv.com/ipod)
 
@@ -27,6 +27,12 @@ Visit **[http://127.0.0.1:3000/ipod](http://127.0.0.1:3000/ipod)** to start.
 
 > Use `127.0.0.1` instead of `localhost`. Spotify's redirect URIs require it.
 
+## YouTube Music
+
+YouTube Music support uses the unofficial `youtubei.js` API and Google's OAuth device authorization flow. It does not ask for your Google password or read browser cookies. Google access and service availability are not guaranteed: this unofficial integration may break, and Google may change or restrict it.
+
+The OAuth client requests the scopes `http://gdata.youtube.com` and `https://www.googleapis.com/auth/youtube-paid-content`. Review Google's consent screen carefully and only authorize if you are comfortable with the requested access. The app keeps OAuth tokens in an `HttpOnly` cookie scoped to `/ipod`; signing out clears the local tokens and requests revocation from Google. If revocation fails, remove the app from [Google Account third-party connections](https://myaccount.google.com/connections).
+
 ## Secrets
 
 This project uses [Cloudflare Secrets Store](https://developers.cloudflare.com/secrets-store/) for managing secrets in both production and local development.
@@ -41,10 +47,10 @@ pnpm sync-dev-vars
 
 You'll need the following values:
 
-| Secret | How to get it |
-|---|---|
-| `SPOTIFY_CLIENT_ID` | Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) |
-| `SPOTIFY_CLIENT_SECRET` | Same Spotify app — copy the Client Secret |
+| Secret                  | How to get it                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| `SPOTIFY_CLIENT_ID`     | Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)  |
+| `SPOTIFY_CLIENT_SECRET` | Same Spotify app — copy the Client Secret                                                    |
 | `APPLE_DEVELOPER_TOKEN` | See the [Apple Music JWT Generator](https://github.com/tvillarete/apple-music-jwt-generator) |
 
 ### Spotify redirect URI

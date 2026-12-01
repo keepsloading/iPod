@@ -2,13 +2,19 @@ import { useMemo } from "react";
 
 import { SelectableListOption } from "@/components/SelectableList";
 import { getConditionalOption } from "@/components/SelectableList";
-import { useMusicKit, useSettings, useSpotifySDK } from "@/hooks";
+import {
+  useMusicKit,
+  useSettings,
+  useSpotifySDK,
+  useYoutubeMusic,
+} from "@/hooks";
 
 const useSignInOptions = (): SelectableListOption[] | null => {
   const { isAuthorized, isOffline } = useSettings();
   const { signIn: signInWithApple, isConfigured: isMkConfigured } =
     useMusicKit();
   const { signIn: signInWithSpotify } = useSpotifySDK();
+  const { signIn: signInWithYoutube } = useYoutubeMusic();
 
   return useMemo(() => {
     if (isAuthorized || isOffline) return null;
@@ -39,8 +45,20 @@ const useSignInOptions = (): SelectableListOption[] | null => {
           },
         ],
       },
+      {
+        type: "action",
+        label: "YouTube Music",
+        onSelect: () => void signInWithYoutube(),
+      },
     ];
-  }, [isAuthorized, isOffline, isMkConfigured, signInWithApple, signInWithSpotify]);
+  }, [
+    isAuthorized,
+    isOffline,
+    isMkConfigured,
+    signInWithApple,
+    signInWithSpotify,
+    signInWithYoutube,
+  ]);
 };
 
 export default useSignInOptions;

@@ -13,7 +13,15 @@ export const Shell = styled.div<{ $deviceTheme: DeviceThemeName }>`
   border-radius: 30px;
   box-shadow: inset 0 0 2.4em #555;
   background: ${({ $deviceTheme }) => getTheme($deviceTheme).body.background};
-  -webkit-box-reflect: below 0px -webkit-gradient(linear, left top, left bottom, from(transparent), color-stop(50%, transparent), to(rgba(250, 250, 250, 0.3)));
+  -webkit-box-reflect: below
+    0px -webkit-gradient(
+      linear,
+      left top,
+      left bottom,
+      from(transparent),
+      color-stop(50%, transparent),
+      to(rgba(250, 250, 250, 0.3))
+    );
   animation: descend 1.5s ease;
   overflow: hidden;
 
@@ -24,8 +32,11 @@ export const Shell = styled.div<{ $deviceTheme: DeviceThemeName }>`
   ${Screen.SM.MediaQuery} {
     animation: none;
     width: 100vw;
+    height: 100dvh;
+    min-height: 100dvh;
     max-height: unset;
     border-radius: 0;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
     -webkit-box-reflect: unset;
   }
 
@@ -59,7 +70,10 @@ export const ScreenContainer = styled.div`
   }
 
   ${Screen.SM.MediaQuery} {
-    margin: calc(${Unit.MD} + env(safe-area-inset-top)) ${Unit.MD} 0;
+    height: auto;
+    min-height: 0;
+    flex: 1;
+    margin: ${Unit.MD} ${Unit.MD} 0;
   }
 `;
 

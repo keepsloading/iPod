@@ -4,17 +4,19 @@ import { defineView } from "@/components/views/defineView";
 import { SelectableListOption } from "@/components/SelectableList";
 import SelectableListView from "@/components/SelectableListView";
 import { SplitScreenPreview } from "@/components/previews";
-import {
-  useAudioPlayer,
-  useSettings,
-} from "@/hooks";
+import { useAudioPlayer } from "@/hooks";
 
 const _MusicView = () => {
-  const { isAppleAuthorized } = useSettings();
   const { nowPlayingItem } = useAudioPlayer();
 
   const options: SelectableListOption[] = useMemo(() => {
     const arr: SelectableListOption[] = [
+      {
+        type: "view",
+        label: "Discover",
+        viewId: "discover",
+        preview: SplitScreenPreview.Music,
+      },
       {
         type: "view",
         label: "Cover Flow",
@@ -47,7 +49,7 @@ const _MusicView = () => {
       },
     ];
 
-    if (isAppleAuthorized && !!nowPlayingItem) {
+    if (nowPlayingItem) {
       arr.push({
         type: "view",
         label: "Now playing",
@@ -57,7 +59,7 @@ const _MusicView = () => {
     }
 
     return arr;
-  }, [isAppleAuthorized, nowPlayingItem]);
+  }, [nowPlayingItem]);
 
   return <SelectableListView viewId="music" options={options} />;
 };
@@ -71,4 +73,3 @@ export const MusicView = Object.assign(_MusicView, {
     preview: SplitScreenPreview.Music,
   }),
 });
-

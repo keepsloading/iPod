@@ -5,6 +5,7 @@ import { ArtistView } from "./ArtistView";
 import { ArtistsView } from "./ArtistsView";
 import { BrickGameView } from "./BrickGameView";
 import { CoverFlowView } from "./CoverFlowView";
+import { DiscoverView } from "./DiscoverView";
 import { GamesView } from "./GamesView";
 import { HomeView } from "./HomeView";
 import { MusicView } from "./MusicView";
@@ -31,6 +32,7 @@ export const VIEW_REGISTRY = {
   playlists: PlaylistsView.viewConfig,
   playlist: PlaylistView.viewConfig,
   search: SearchView.viewConfig,
+  discover: DiscoverView.viewConfig,
   brickGame: BrickGameView.viewConfig,
   solitaireGame: SolitaireGameView.viewConfig,
   coverFlow: CoverFlowView.viewConfig,
