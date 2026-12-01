@@ -15,6 +15,7 @@ import {
   RepeatMode,
 } from "..";
 import { IpodEvent } from "@/utils/events";
+import { API_URL } from "@/utils/constants/api";
 
 const defaultPlaybackInfoState = {
   isPlaying: false,
@@ -96,6 +97,12 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   const youtubeStartedAt = useRef<number | undefined>(undefined);
   const isPlayingRef = useRef(false);
   isPlayingRef.current = playbackInfo.isPlaying;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const [useIframeFallback, setUseIframeFallback] = useState(false);
+  const useIframeFallbackRef = useRef(false);
+  useIframeFallbackRef.current = useIframeFallback;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const keepAliveAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const startKeepAliveAudio = useCallback(() => {
@@ -149,7 +156,8 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     ) => {
       const song = songs[index];
       if (!song) return;
-      startKeepAliveAudio();
+      stopKeepAliveAudio();
+      setUseIframeFallback(false);
       youtubeStartedAt.current = Date.now();
       setNowPlayingItem({
         ...song,
@@ -159,10 +167,11 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       setPlaybackInfo({
         ...defaultPlaybackInfoState,
         isPlaying: true,
+        isLoading: true,
         duration: song.duration,
       });
     },
-    []
+    [stopKeepAliveAudio]
   );
 
   const play = useCallback(
@@ -260,7 +269,11 @@ export const AudioPlayerProvider = ({ children }: Props) => {
 
   const pause = useCallback(async () => {
     stopKeepAliveAudio();
-    sendYoutubeCommand("pauseVideo");
+    if (!useIframeFallbackRef.current && audioRef.current) {
+      audioRef.current.pause();
+    } else {
+      sendYoutubeCommand("pauseVideo");
+    }
     youtubeStartedAt.current = undefined;
     setPlaybackInfo((state) => ({
       ...state,
@@ -275,12 +288,23 @@ export const AudioPlayerProvider = ({ children }: Props) => {
     }
 
     const currentlyPlaying = isPlayingRef.current;
-    sendYoutubeCommand(currentlyPlaying ? "pauseVideo" : "playVideo");
+    if (!useIframeFallbackRef.current && audioRef.current) {
+      if (currentlyPlaying) {
+        audioRef.current.pause();
+      } else {
+        void audioRef.current.play().catch(() => {});
+      }
+    } else {
+      sendYoutubeCommand(currentlyPlaying ? "pauseVideo" : "playVideo");
+      if (currentlyPlaying) {
+        stopKeepAliveAudio();
+      } else {
+        startKeepAliveAudio();
+      }
+    }
     if (currentlyPlaying) {
-      stopKeepAliveAudio();
       youtubeStartedAt.current = undefined;
     } else {
-      startKeepAliveAudio();
       youtubeStartedAt.current = Date.now();
     }
     setPlaybackInfo((state) => ({
@@ -375,7 +399,11 @@ export const AudioPlayerProvider = ({ children }: Props) => {
 
   const seekToTime = useCallback(
     async (time: number) => {
-      sendYoutubeCommand("seekTo", [time, true]);
+      if (!useIframeFallbackRef.current && audioRef.current) {
+        audioRef.current.currentTime = time;
+      } else {
+        sendYoutubeCommand("seekTo", [time, true]);
+      }
       youtubeStartedAt.current = Date.now();
       setPlaybackInfo((state) => ({
         ...state,
@@ -389,6 +417,9 @@ export const AudioPlayerProvider = ({ children }: Props) => {
 
   const handleChangeVolume = useCallback(
     (newVolume: number) => {
+      if (audioRef.current) {
+        audioRef.current.volume = newVolume;
+      }
       sendYoutubeCommand("setVolume", [Math.round(newVolume * 100)]);
       localStorage.setItem(VOLUME_KEY, `${newVolume}`);
       setVolume(newVolume);
@@ -398,7 +429,13 @@ export const AudioPlayerProvider = ({ children }: Props) => {
 
   const reset = useCallback(() => {
     stopKeepAliveAudio();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute("src");
+      audioRef.current.load();
+    }
     sendYoutubeCommand("stopVideo");
+    setUseIframeFallback(false);
     syncQueueState([], 0);
     youtubeStartedAt.current = undefined;
 
@@ -536,10 +573,14 @@ export const AudioPlayerProvider = ({ children }: Props) => {
   // Keep background playback active when switching apps or locking screen on Android/Brave
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden" && isPlayingRef.current) {
+      if (
+        document.visibilityState === "hidden" &&
+        isPlayingRef.current &&
+        useIframeFallbackRef.current
+      ) {
         startKeepAliveAudio();
         setTimeout(() => {
-          if (isPlayingRef.current) {
+          if (isPlayingRef.current && useIframeFallbackRef.current) {
             sendYoutubeCommand("playVideo");
           }
         }, 150);
@@ -570,7 +611,11 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       ms.metadata = null;
       ms.playbackState = "none";
     }
-    ms.setActionHandler("play", () => void togglePlayPause());
+    ms.setActionHandler("play", () => {
+      if (!isPlayingRef.current) {
+        void togglePlayPause();
+      }
+    });
     ms.setActionHandler("pause", () => void pause());
     ms.setActionHandler("nexttrack", () => void skipNext());
     ms.setActionHandler("previoustrack", () => void skipPrevious());
@@ -627,7 +672,84 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       }}
     >
       {children}
-      {nowPlayingItem && (
+      {nowPlayingItem && !useIframeFallback && (
+        <audio
+          ref={audioRef}
+          key={nowPlayingItem.id}
+          src={`${API_URL}/youtube-music?action=stream&id=${encodeURIComponent(nowPlayingItem.id)}`}
+          autoPlay
+          playsInline
+          preload="auto"
+          style={{ display: "none" }}
+          onLoadedMetadata={(e) => {
+            const audio = e.currentTarget;
+            audio.volume = volumeRef.current;
+            const duration =
+              Number.isFinite(audio.duration) && audio.duration > 0
+                ? audio.duration
+                : nowPlayingItem.duration;
+            setPlaybackInfo((prev) => ({
+              ...prev,
+              duration,
+              timeRemaining: Math.max(duration - audio.currentTime, 0),
+              percent: duration > 0 ? (audio.currentTime / duration) * 100 : 0,
+              isLoading: false,
+            }));
+          }}
+          onTimeUpdate={(e) => {
+            const audio = e.currentTarget;
+            const duration =
+              Number.isFinite(audio.duration) && audio.duration > 0
+                ? audio.duration
+                : nowPlayingItem.duration;
+            const currentTime = audio.currentTime;
+            const boundedTime =
+              duration > 0 ? Math.min(currentTime, duration) : currentTime;
+            setPlaybackInfo((prev) => ({
+              ...prev,
+              currentTime: boundedTime,
+              duration,
+              timeRemaining: Math.max(duration - boundedTime, 0),
+              percent: duration > 0 ? (boundedTime / duration) * 100 : 0,
+              isLoading: false,
+            }));
+          }}
+          onPlay={() => {
+            setPlaybackInfo((prev) => ({
+              ...prev,
+              isPlaying: true,
+              isPaused: false,
+              isLoading: false,
+            }));
+          }}
+          onPause={() => {
+            setPlaybackInfo((prev) => ({
+              ...prev,
+              isPlaying: false,
+              isPaused: true,
+            }));
+          }}
+          onWaiting={() => {
+            setPlaybackInfo((prev) => ({
+              ...prev,
+              isLoading: true,
+            }));
+          }}
+          onEnded={(e) => {
+            if (repeatMode === "one") {
+              e.currentTarget.currentTime = 0;
+              void e.currentTarget.play().catch(() => {});
+            } else {
+              void skipNext();
+            }
+          }}
+          onError={() => {
+            setUseIframeFallback(true);
+            startKeepAliveAudio();
+          }}
+        />
+      )}
+      {nowPlayingItem && useIframeFallback && (
         <iframe
           id="youtube-music-player"
           title={`YouTube Music: ${nowPlayingItem.name}`}

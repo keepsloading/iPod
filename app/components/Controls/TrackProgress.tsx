@@ -1,5 +1,5 @@
 import LoadingIndicator from "@/components/LoadingIndicator";
-import { useAudioPlayer, useInterval } from "@/hooks";
+import { useAudioPlayer } from "@/hooks";
 import styled from "styled-components";
 import * as Utils from "@/utils";
 import { Unit } from "@/utils/constants";
@@ -31,28 +31,20 @@ interface LabelProps {
 
 const Label = styled.h3<LabelProps>`
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   margin: auto 0;
   text-align: ${(props) => props.$textAlign};
 `;
 
 const TrackProgress = () => {
-  const { playbackInfo, updatePlaybackInfo, nowPlayingItem } = useAudioPlayer();
+  const { playbackInfo, nowPlayingItem } = useAudioPlayer();
 
   const {
     isLoading,
-    isPlaying,
-    isPaused,
     currentTime,
     percent,
     timeRemaining,
   } = playbackInfo;
-
-  /** Update the progress bar every second when playing. */
-  useInterval(
-    updatePlaybackInfo,
-    1000,
-    !(isPlaying && !isPaused) // Skip when not playing or paused
-  );
 
   const hasNowPlayingItem = !!nowPlayingItem;
 

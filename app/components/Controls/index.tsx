@@ -78,10 +78,7 @@ const ActionBtn = styled.button<{ $active?: boolean }>`
       ? "linear-gradient(180deg, #ff5e7e 0%, #e0245e 100%)"
       : "linear-gradient(180deg, #f8f9fa 0%, #dee2e6 100%)"};
   color: ${({ $active }) => ($active ? "#ffffff" : "#2b2d30")};
-  font-size: 12px;
-  font-weight: 700;
   cursor: pointer;
-  line-height: 1;
 
   &:active {
     transform: scale(0.92);
@@ -103,11 +100,9 @@ const Controls = () => {
 
   const handleCenterClick = useCallback(() => {
     if (isScrubbing) {
-      // Enable the volume controls.
       setEnabled(true);
       setIsScrubbing(false);
     } else {
-      // Disable the volume controls.
       setEnabled(false);
       setIsScrubbing(true);
     }
@@ -168,35 +163,53 @@ const Controls = () => {
             aria-label={liked ? "Unlike song" : "Like song"}
             onClick={handleToggleLike}
           >
-            ♥
+            <svg viewBox="0 0 24 24" width="13" height="13" fill={liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </svg>
           </ActionBtn>
           <ActionBtn
             type="button"
             aria-label="Previous track"
             onClick={() => void skipPrevious()}
           >
-            ⏮
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+              <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+            </svg>
           </ActionBtn>
           <ActionBtn
             type="button"
             aria-label={playbackInfo.isPlaying ? "Pause" : "Play"}
             onClick={() => void togglePlayPause()}
           >
-            {playbackInfo.isPlaying ? "⏸" : "▶"}
+            {playbackInfo.isPlaying ? (
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            )}
           </ActionBtn>
           <ActionBtn
             type="button"
             aria-label="Next track"
             onClick={() => void skipNext()}
           >
-            ⏭
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+              <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" />
+            </svg>
           </ActionBtn>
           <ActionBtn
             type="button"
             aria-label="Playback options"
             onClick={() => dispatchCenterLongClickEvent()}
           >
-            ⋯
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+              <circle cx="5" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="19" cy="12" r="2" />
+            </svg>
           </ActionBtn>
         </ActionRow>
       )}
