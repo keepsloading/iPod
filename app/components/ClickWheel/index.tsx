@@ -275,10 +275,18 @@ export const ClickWheel = () => {
     [handleWheelPress]
   );
 
-  const handleKeyPress = useCallback(
-    (event: KeyboardEvent) => dispatchKeyboardEvent(event.key),
-    []
-  );
+  const handleKeyPress = useCallback((event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    dispatchKeyboardEvent(event.key);
+  }, []);
 
   const handleCenterButtonPress = useCallback(() => {
     // If the user scrolled during a pan gesture, don't trigger a press event

@@ -1,9 +1,14 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { popInAnimation } from "@/animation";
 import { SelectableListOption } from "@/components";
 import { motion } from "motion/react";
-import { useKeyboardInput, useMenuHideView, useOptionSelect, useScrollHandler, useScrollIntoView } from "@/hooks";
+import {
+  useMenuHideView,
+  useOptionSelect,
+  useScrollHandler,
+  useScrollIntoView,
+} from "@/hooks";
 import { KeyboardInstance } from "@/providers/ViewContextProvider";
 import styled, { css } from "styled-components";
 import { Unit } from "@/utils/constants";
@@ -43,6 +48,43 @@ const ContentTransitionContainer = styled.div<ContentTransitionContainerProps>`
   box-shadow: 0px 4px 5px rgba(0, 0, 0, 0.39);
   border-radius: 8px;
   color: white;
+`;
+
+const NativeInputRow = styled.form`
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+`;
+
+const NativeInput = styled.input`
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 14px;
+  color: white;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid #555;
+  border-radius: 4px;
+  outline: none;
+
+  &::placeholder {
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  &:focus {
+    border-color: #258af9;
+  }
+`;
+
+const SubmitButton = styled.button`
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: white;
+  background: linear-gradient(180deg, #52a8ff 0%, #1c6fd6 100%);
+  border: 1px solid #1659ad;
+  border-radius: 4px;
+  cursor: pointer;
 `;
 
 const OptionsContainer = styled.div`
@@ -126,23 +168,73 @@ interface Props {
 const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
   const viewOptions = viewStack[index];
   useMenuHideView(viewOptions.id);
+  const [text, setText] = useState(viewOptions.initialValue ?? "");
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  useKeyboardInput({
-    initialValue: viewOptions.initialValue,
-    readOnly: false,
-  });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const dispatchInputValue = useCallback(
+    (value: string) => {
+      window.dispatchEvent(
+        new CustomEvent("input", {
+          detail: {
+            id: viewOptions.id,
+            value,
+          },
+        })
+      );
+    },
+    [viewOptions.id]
+  );
 
   const handleSelect = useCallback(
     (key: string) => {
-      const inputEvent = new CustomEvent("input", {
-        detail: {
-          id: viewOptions.id,
-          key,
-        },
+      if (key === "Enter") {
+        window.dispatchEvent(
+          new CustomEvent("input", {
+            detail: {
+              id: viewOptions.id,
+              key: "Enter",
+            },
+          })
+        );
+        return;
+      }
+
+      setText((prev) => {
+        const next =
+          key === "delete"
+            ? prev.slice(0, -1)
+            : key === " "
+              ? `${prev} `
+              : `${prev}${key}`;
+        dispatchInputValue(next);
+        return next;
       });
-      window.dispatchEvent(inputEvent);
     },
-    [viewOptions.id]
+    [dispatchInputValue, viewOptions.id]
+  );
+
+  const handleNativeChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const next = event.target.value;
+      setText(next);
+      dispatchInputValue(next);
+    },
+    [dispatchInputValue]
+  );
+
+  const handleNativeSubmit = useCallback(
+    (event: React.FormEvent) => {
+      event.preventDefault();
+      handleSelect("Enter");
+    },
+    [handleSelect]
   );
 
   const listOptions: SelectableListOption[] = useMemo(() => {
@@ -169,6 +261,19 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
       {...popInAnimation}
     >
       <ContentTransitionContainer $isHidden={isHidden}>
+        <NativeInputRow onSubmit={handleNativeSubmit}>
+          <NativeInput
+            ref={inputRef}
+            type="text"
+            value={text}
+            onChange={handleNativeChange}
+            placeholder="Type to search..."
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCapitalize="none"
+          />
+          <SubmitButton type="submit">Search</SubmitButton>
+        </NativeInputRow>
         <OptionsContainer ref={containerRef}>
           {listOptions.map((option, i) => (
             <OptionContainer

@@ -27,16 +27,22 @@ const useKeyboardInput = ({
   const [value, setValue] = useState(initialValue);
 
   const showKeyboard = useCallback(() => {
-    showKeyboardView({ id: "keyboard" });
-  }, [showKeyboardView]);
+    showKeyboardView({ id: "keyboard", initialValue: value });
+  }, [showKeyboardView, value]);
 
   useEventListener("input", ({ detail }) => {
     // TODO: Only trigger keyboard input for one screen at a time.
-    const { key } = detail;
+    const { key, value: nextValue } = detail ?? {};
 
     if (key === "Enter") {
       onEnterPress();
       hideView("keyboard");
+      return;
+    }
+
+    if (typeof nextValue === "string") {
+      setValue(nextValue);
+      onChange(nextValue);
       return;
     }
 
@@ -47,7 +53,7 @@ const useKeyboardInput = ({
         newValue = prevValue.slice(0, -1);
       } else if (key === " ") {
         newValue = `${prevValue} `;
-      } else {
+      } else if (typeof key === "string") {
         newValue = `${prevValue}${key}`;
       }
 

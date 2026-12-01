@@ -197,6 +197,92 @@ const getLibraryItems = async (innertube: Innertube) => {
   return items;
 };
 
+const extractTvPlaylists = (items: unknown[]): MediaApi.Playlist[] => {
+  const playlists: MediaApi.Playlist[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as {
+      id?: unknown;
+      content_id?: unknown;
+      title?: { toString?: () => string } | string;
+      metadata?: { title?: { toString?: () => string } | string };
+      thumbnails?: { url?: string }[];
+      content_image?: {
+        primary_thumbnail?: { image?: { url?: string }[] };
+        image?: { url?: string }[];
+      };
+    };
+    const id =
+      typeof record.id === "string"
+        ? record.id
+        : typeof record.content_id === "string"
+          ? record.content_id
+          : undefined;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const title =
+      typeof record.title === "string"
+        ? record.title
+        : record.title?.toString?.() ??
+          (typeof record.metadata?.title === "string"
+            ? record.metadata.title
+            : record.metadata?.title?.toString?.());
+    const artwork =
+      record.thumbnails?.at(-1)?.url ??
+      record.content_image?.primary_thumbnail?.image?.[0]?.url ??
+      record.content_image?.image?.[0]?.url;
+    playlists.push({
+      id,
+      name: title ?? "Untitled playlist",
+      curatorName: "YouTube Music",
+      url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+      artwork: artwork ? { url: artwork } : undefined,
+      songs: [],
+    });
+  }
+  return playlists;
+};
+
+const extractTvSongs = (items: unknown[]): MediaApi.Song[] => {
+  const songs: MediaApi.Song[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as {
+      id?: unknown;
+      video_id?: unknown;
+      title?: { toString?: () => string } | string;
+      author?: { name?: string };
+      duration?: { seconds?: number };
+      thumbnails?: { url?: string }[];
+    };
+    const videoId =
+      typeof record.id === "string"
+        ? record.id
+        : typeof record.video_id === "string"
+          ? record.video_id
+          : undefined;
+    if (!videoId || seen.has(videoId)) continue;
+    seen.add(videoId);
+    const name =
+      typeof record.title === "string"
+        ? record.title
+        : (record.title?.toString?.() ?? "Unknown track");
+    const artworkUrl = record.thumbnails?.at(-1)?.url;
+    songs.push({
+      id: videoId,
+      name,
+      artistName: record.author?.name,
+      duration: record.duration?.seconds ?? 0,
+      trackNumber: 0,
+      url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+      artwork: artworkUrl ? { url: artworkUrl } : undefined,
+    });
+  }
+  return songs;
+};
+
 const apiError = (message: string, status: number) =>
   NextResponse.json({ error: message }, { status });
 
@@ -297,17 +383,20 @@ export async function GET(request: NextRequest) {
             .map(getPlaylist)
             .filter((item): item is NonNullable<typeof item> => !!item);
         } catch {
-          const feed = await innertube.getPlaylists().catch(() => undefined);
-          const playlists: MediaApi.Playlist[] = [];
-          for (const item of feed?.playlists ?? []) {
-            const id = "id" in item && typeof item.id === "string" ? item.id : undefined;
-            const title = "title" in item ? item.title?.toString() : undefined;
-            if (!id) continue;
-            playlists.push({
-              id,
-              name: title ?? "Untitled playlist",
-              curatorName: "YouTube Music",
-              url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+          const [feed, lib] = await Promise.all([
+            innertube.getPlaylists().catch(() => undefined),
+            innertube.getLibrary().catch(() => undefined),
+          ]);
+          const playlists = extractTvPlaylists([
+            ...(feed?.playlists ?? []),
+            ...(lib?.playlists_section?.contents ?? []),
+          ]);
+          if (lib?.liked_videos && !playlists.some((p) => p.id === "LL")) {
+            playlists.unshift({
+              id: "LL",
+              name: "Liked Videos",
+              curatorName: "YouTube",
+              url: "https://music.youtube.com/playlist?list=LM",
               songs: [],
             });
           }
@@ -346,11 +435,18 @@ export async function GET(request: NextRequest) {
               .filter((item): item is NonNullable<typeof item> => !!item),
           };
         } catch {
+          const [feed, lib] = await Promise.all([
+            innertube.getPlaylists().catch(() => undefined),
+            innertube.getLibrary().catch(() => undefined),
+          ]);
           data = {
-            songs: [],
+            songs: extractTvSongs(lib?.liked_videos?.contents ?? []),
             albums: [],
             artists: [],
-            playlists: [],
+            playlists: extractTvPlaylists([
+              ...(feed?.playlists ?? []),
+              ...(lib?.playlists_section?.contents ?? []),
+            ]),
           };
         }
         break;
@@ -408,28 +504,43 @@ export async function GET(request: NextRequest) {
         if (!id || !/^[\w-]{1,128}$/.test(id)) {
           return apiError("A valid playlist ID is required.", 400);
         }
-        const publicClient = await createPublicMusicClient();
-        const playlist = await publicClient.music.getPlaylist(id);
-        const songs = getSongs(
-          (playlist.items ?? []).filter(
-            (item): item is YTNodes.MusicResponsiveListItem =>
-              item instanceof YTNodes.MusicResponsiveListItem
-          )
-        );
-        const header = playlist.header;
-        data = {
-          id,
-          name:
-            header && "title" in header
-              ? (header.title?.toString() ?? "YouTube Music playlist")
-              : "YouTube Music playlist",
-          curatorName: "YouTube Music",
-          url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
-          artwork: playlist.background?.contents.at(-1)?.url
-            ? { url: playlist.background.contents.at(-1)!.url }
-            : undefined,
-          songs,
-        } satisfies MediaApi.Playlist;
+        try {
+          const publicClient = await createPublicMusicClient();
+          const playlist = await publicClient.music.getPlaylist(id);
+          const songs = getSongs(
+            (playlist.items ?? []).filter(
+              (item): item is YTNodes.MusicResponsiveListItem =>
+                item instanceof YTNodes.MusicResponsiveListItem
+            )
+          );
+          const header = playlist.header;
+          data = {
+            id,
+            name:
+              header && "title" in header
+                ? (header.title?.toString() ?? "YouTube Music playlist")
+                : "YouTube Music playlist",
+            curatorName: "YouTube Music",
+            url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+            artwork: playlist.background?.contents.at(-1)?.url
+              ? { url: playlist.background.contents.at(-1)!.url }
+              : undefined,
+            songs,
+          } satisfies MediaApi.Playlist;
+        } catch {
+          const playlist = await innertube.getPlaylist(id);
+          const songs = extractTvSongs(playlist.videos ?? []);
+          data = {
+            id,
+            name: playlist.info?.title ?? "YouTube Music playlist",
+            curatorName: playlist.info?.author?.name ?? "YouTube Music",
+            url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+            artwork: playlist.info?.thumbnails?.at(-1)?.url
+              ? { url: playlist.info.thumbnails.at(-1)!.url }
+              : undefined,
+            songs,
+          } satisfies MediaApi.Playlist;
+        }
         break;
       }
       default:
