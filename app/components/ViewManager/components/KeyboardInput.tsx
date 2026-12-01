@@ -336,9 +336,11 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
                       : option.label
               }
               $highlighted={scrollIndex === i}
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 triggerClickSound();
                 handleSelect(option.key);
+                if (option.key !== "Enter") inputRef.current?.focus();
               }}
             >
               <OptionText>

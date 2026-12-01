@@ -512,6 +512,9 @@ export const AudioPlayerProvider = ({ children }: Props) => {
             playerState?: number;
           };
           setPlaybackInfo((prev) => {
+            const playbackProgressed =
+              typeof info.currentTime === "number" &&
+              info.currentTime > prev.currentTime + 0.02;
             const nextDuration =
               typeof info.duration === "number" && info.duration > 0
                 ? info.duration
@@ -526,14 +529,18 @@ export const AudioPlayerProvider = ({ children }: Props) => {
               info.playerState === 2 &&
               wasPlayingBeforeHiddenRef.current &&
               document.visibilityState === "hidden";
-            const nextIsPlaying = staleBackgroundPause
+            const nextIsPlaying = playbackProgressed
+              ? true
+              : staleBackgroundPause
               ? prev.isPlaying
               : info.playerState === 1
                 ? true
                 : info.playerState === 2 || info.playerState === 0
                   ? false
                   : prev.isPlaying;
-            const nextIsPaused = staleBackgroundPause
+            const nextIsPaused = playbackProgressed
+              ? false
+              : staleBackgroundPause
               ? prev.isPaused
               : info.playerState === 2
                 ? true
