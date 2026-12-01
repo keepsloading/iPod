@@ -14,8 +14,11 @@ const Container = styled(motion.div)`
 `;
 
 const Image = styled.img`
-  height: 4em;
-  width: 4em;
+  height: 6.5em;
+  width: 6.5em;
+  object-fit: cover;
+  border-radius: 16px;
+  flex-shrink: 0;
   margin: ${Unit.XS};
 `;
 
