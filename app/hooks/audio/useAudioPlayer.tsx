@@ -578,6 +578,34 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       }}
     >
       {children}
+      {nowPlayingItem && (
+        <iframe
+          id="youtube-music-player"
+          title={`YouTube Music: ${nowPlayingItem.name}`}
+          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(nowPlayingItem.id)}?autoplay=1&playsinline=1&controls=1&enablejsapi=1&rel=0`}
+          allow="autoplay; encrypted-media; picture-in-picture; web-share"
+          style={{
+            position: "fixed",
+            bottom: 0,
+            left: 0,
+            width: "1px",
+            height: "1px",
+            opacity: 0.001,
+            pointerEvents: "none",
+            border: 0,
+          }}
+          onLoad={(event) => {
+            event.currentTarget.contentWindow?.postMessage(
+              JSON.stringify({
+                event: "listening",
+                id: 1,
+                channel: "widget",
+              }),
+              "https://www.youtube-nocookie.com"
+            );
+          }}
+        />
+      )}
     </AudioPlayerContext.Provider>
   );
 };
