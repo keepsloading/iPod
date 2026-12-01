@@ -443,7 +443,11 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       try {
         const data =
           typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-        if (data?.event === "infoDelivery" && data?.info) {
+        if (
+          (data?.event === "infoDelivery" ||
+            data?.event === "initialDelivery") &&
+          data?.info
+        ) {
           const info = data.info as {
             currentTime?: number;
             duration?: number;
@@ -476,7 +480,10 @@ export const AudioPlayerProvider = ({ children }: Props) => {
               ...prev,
               currentTime: boundedTime,
               duration: nextDuration,
-              timeRemaining: Math.max(nextDuration - boundedTime, 0),
+              timeRemaining: Math.max(
+                Math.round(nextDuration) - Math.floor(boundedTime),
+                0
+              ),
               percent:
                 nextDuration > 0 ? (boundedTime / nextDuration) * 100 : 0,
               isPlaying: nextIsPlaying,

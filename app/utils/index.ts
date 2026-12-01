@@ -49,12 +49,13 @@ export const getMediaOptions = (
 };
 
 export const formatPlaybackTime = (seconds: number) => {
-  const dateObject = new Date();
-  dateObject.setMinutes(0);
-  dateObject.setSeconds(seconds);
-  const formattedMinutes = dateObject.getMinutes().toString().padStart(2, "0");
-  const formattedSeconds = dateObject.getSeconds().toString().padStart(2, "0");
-  return `${formattedMinutes}:${formattedSeconds}`;
+  const totalSeconds = Math.floor(Math.max(0, Number.isFinite(seconds) ? seconds : 0));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  const mm = minutes.toString().padStart(2, "0");
+  const ss = secs.toString().padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 
 
