@@ -53,12 +53,11 @@ const ContentTransitionContainer = styled.div<ContentTransitionContainerProps>`
 
 const NativeInputRow = styled.form`
   display: flex;
-  gap: 6px;
   margin-bottom: 8px;
 `;
 
 const NativeInput = styled.input`
-  flex: 1;
+  width: 100%;
   min-width: 0;
   padding: 6px 8px;
   font-size: 14px;
@@ -75,17 +74,6 @@ const NativeInput = styled.input`
   &:focus {
     border-color: #258af9;
   }
-`;
-
-const SubmitButton = styled.button`
-  padding: 6px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: white;
-  background: linear-gradient(180deg, #52a8ff 0%, #1c6fd6 100%);
-  border: 1px solid #1659ad;
-  border-radius: 4px;
-  cursor: pointer;
 `;
 
 const OptionsContainer = styled.div`
@@ -265,15 +253,20 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
         <NativeInputRow onSubmit={handleNativeSubmit}>
           <NativeInput
             ref={inputRef}
-            type="text"
+            type="search"
             value={text}
             onChange={handleNativeChange}
-            placeholder="Type to search..."
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleSelect("Enter");
+              }
+            }}
+            placeholder="Type & press Enter, or use ClickWheel"
             enterKeyHint="search"
             autoComplete="off"
             autoCapitalize="none"
           />
-          <SubmitButton type="submit">Search</SubmitButton>
         </NativeInputRow>
         <OptionsContainer ref={containerRef}>
           {listOptions.map((option, i) => (

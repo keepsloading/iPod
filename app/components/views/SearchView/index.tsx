@@ -18,24 +18,29 @@ import { pluralize } from "@/utils/strings";
 const _SearchView = () => {
   const { isAuthorized } = useSettings();
   const [searchTerm, setSearchTerm] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
 
   const {
     refetch,
     data: searchResults,
     isFetching,
   } = useFetchSearchResults({
-    query: searchTerm,
-    lazy: true,
+    query: submittedQuery,
+    lazy: !submittedQuery.trim(),
   });
 
   const handleEnterPress = useCallback(
     (query: string) => {
-      if (query.trim()) {
-        setSearchTerm(query.trim());
-        setTimeout(() => void refetch(), 0);
+      const trimmed = query.trim();
+      if (!trimmed) return;
+      setSearchTerm(trimmed);
+      if (trimmed === submittedQuery) {
+        void refetch();
+      } else {
+        setSubmittedQuery(trimmed);
       }
     },
-    [refetch]
+    [refetch, submittedQuery]
   );
 
   const { showKeyboard } = useKeyboardInput({
