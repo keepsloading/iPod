@@ -149,7 +149,10 @@ export const YouTubeMusicProvider = ({
         return response.json() as Promise<{ authorized: boolean }>;
       })
       .then(({ authorized }) => {
-        if (active) setIsYoutubeAuthorized(authorized);
+        if (active) {
+          setIsYoutubeAuthorized(authorized);
+          if (authorized) setService("youtube");
+        }
       })
       .catch((error: unknown) => {
         console.error("[youtube-music] Could not check authorization:", error);
@@ -157,7 +160,7 @@ export const YouTubeMusicProvider = ({
     return () => {
       active = false;
     };
-  }, [setIsYoutubeAuthorized]);
+  }, [setIsYoutubeAuthorized, setService]);
 
   useEffect(() => {
     if (!authorization) return;

@@ -336,17 +336,37 @@ export async function GET(request: NextRequest) {
           }
         }
         const songs = getSongs(
-          results.songs?.contents?.length ? results.songs.contents : shelfItems
+          results.songs?.contents?.length
+            ? results.songs.contents
+            : shelfItems.filter(
+                (item) =>
+                  item.item_type === "song" ||
+                  item.item_type === "video" ||
+                  !item.item_type
+              )
         );
+        const albumItems = results.albums?.contents?.length
+          ? results.albums.contents
+          : shelfItems.filter((item) => item.item_type === "album");
+        const artistItems = results.artists?.contents?.length
+          ? results.artists.contents
+          : shelfItems.filter(
+              (item) =>
+                item.item_type === "artist" ||
+                item.item_type === "library_artist"
+            );
+        const playlistItems = results.playlists?.contents?.length
+          ? results.playlists.contents
+          : shelfItems.filter((item) => item.item_type === "playlist");
         data = {
           songs,
-          albums: (results.albums?.contents ?? [])
+          albums: albumItems
             .map(getAlbum)
             .filter((item): item is NonNullable<typeof item> => !!item),
-          artists: (results.artists?.contents ?? [])
+          artists: artistItems
             .map(getArtist)
             .filter((item): item is NonNullable<typeof item> => !!item),
-          playlists: (results.playlists?.contents ?? [])
+          playlists: playlistItems
             .map(getPlaylist)
             .filter((item): item is NonNullable<typeof item> => !!item),
         };
