@@ -21,8 +21,12 @@ export const setDocumentSongTitle = (song?: AppleMusicApi.Song) => {
 export const getMediaOptions = (
   type: "album" | "song" | "playlist",
   id: string
-): SelectableListOption[] => {
-  const music = window.MusicKit.getInstance();
+): SelectableListOption[] | undefined => {
+  const music =
+    typeof window !== "undefined" ? window.MusicKit?.getInstance() : undefined;
+  if (!music) {
+    return undefined;
+  }
 
   return [
     {
