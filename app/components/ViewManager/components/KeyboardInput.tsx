@@ -76,6 +76,18 @@ const NativeInput = styled.input`
   }
 `;
 
+const HiddenSubmitButton = styled.button`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+`;
+
 const OptionsContainer = styled.div`
   display: flex;
   background: linear-gradient(180deg, #000000 0%, rgba(102, 102, 102, 0) 100%);
@@ -275,6 +287,13 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
             autoComplete="off"
             autoCapitalize="none"
           />
+          <HiddenSubmitButton
+            type="submit"
+            tabIndex={-1}
+            aria-label="Submit search"
+          >
+            Search
+          </HiddenSubmitButton>
         </NativeInputRow>
         <OptionsContainer ref={containerRef}>
           {listOptions.map((option, i) => (
