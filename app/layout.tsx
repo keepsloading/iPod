@@ -2,24 +2,23 @@ import { getRootAppUrl } from "@/api/spotify/utils";
 import StyledComponentsRegistry from "@/lib/registry";
 import { SerwistProvider } from "@/lib/serwist-provider";
 import { Metadata, Viewport } from "next";
-import Script from "next/script";
 
 const appleTouchIconUrl = `${getRootAppUrl()}/ipod/apple-touch-icon.png`;
 const favicon32Url = `${getRootAppUrl()}/ipod/favicon-32x32.png`;
 const favicon16Url = `${getRootAppUrl()}/ipod/favicon-16x16.png`;
 
 export const metadata: Metadata = {
-  title: "iPod.js",
+  title: "iPod",
   description: "An iPod Classic built for the web.",
   metadataBase: new URL(getRootAppUrl()),
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "iPod.js",
+    title: "iPod",
   },
   openGraph: {
     url: "http://tannerv.com/ipod",
-    title: "iPod.js",
+    title: "iPod",
     description: "An iPod Classic built for the web.",
     type: "website",
     images: [
@@ -27,7 +26,7 @@ export const metadata: Metadata = {
         url: "https://user-images.githubusercontent.com/21055469/71636084-6081a800-2be0-11ea-98ee-9599a3396c84.png",
         width: 1200,
         height: 630,
-        alt: "iPod.js",
+        alt: "iPod",
       },
     ],
   },
@@ -55,6 +54,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
 };
 
@@ -65,19 +66,11 @@ export default function RootLayout({
 }) {
   return (
     <html>
-      <head>
-        <link rel="preconnect" href="https://sdk.scdn.co" crossOrigin="" />
-        <link rel="preconnect" href="https://js-cdn.music.apple.com" crossOrigin="" />
-      </head>
       <body>
         <SerwistProvider swUrl="/ipod/sw.js" options={{ scope: "/ipod/" }}>
           <StyledComponentsRegistry>{children}</StyledComponentsRegistry>
         </SerwistProvider>
       </body>
-      <Script
-        src="https://js-cdn.music.apple.com/musickit/v3/musickit.js"
-        strategy="lazyOnload"
-      />
     </html>
   );
 }

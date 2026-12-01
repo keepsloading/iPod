@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 
 import styled, { css } from "styled-components";
 
@@ -36,6 +36,7 @@ import {
   VELOCITY_TIMEOUT_MS,
 } from "./constants";
 import { ScrollDirection } from "./sharedTypes";
+import { playClickSound, preloadClickSound } from "@/utils/clickSound";
 
 type RootContainerProps = {
   $deviceTheme: DeviceThemeName;
@@ -58,6 +59,11 @@ const RootContainer = styled(motion.div)<RootContainerProps>`
     height: ${size}px;
     background-color: ${getTheme($deviceTheme).clickwheel.background};
     border: 1px solid ${getTheme($deviceTheme).clickwheel.centerButton.outline};
+
+    ${Screen.SM.MediaQuery} {
+      width: clamp(210px, 58vw, 248px);
+      height: clamp(210px, 58vw, 248px);
+    }
 
     ${Screen.XS.MediaQuery} {
       width: ${size * 0.8}px;
@@ -113,7 +119,19 @@ const CENTER_BUTTON_SIZE = 90;
  * which can be listened to by other components.
  */
 export const ClickWheel = () => {
-  const { deviceTheme } = useSettings();
+  const { deviceTheme, clickSoundEnabled } = useSettings();
+
+  useEffect(() => {
+    if (clickSoundEnabled) {
+      preloadClickSound();
+    }
+  }, [clickSoundEnabled]);
+
+  const triggerClickSound = useCallback(() => {
+    if (clickSoundEnabled) {
+      playClickSound();
+    }
+  }, [clickSoundEnabled]);
 
   const iconColor = useMemo(
     () => getTheme(deviceTheme).clickwheel.button,
@@ -134,64 +152,76 @@ export const ClickWheel = () => {
   const velocityRef = useRef(0);
   const lastDirectionRef = useRef<ScrollDirection | null>(null);
 
-  const handleWheelPress = useCallback((point: { x: number; y: number }) => {
-    // Menu button is handled by its own pointer event handlers (long press support)
-    // so we exclude it from the pan gesture system
-    if (checkIsPointWithinElement(point, rewindButtonRef.current)) {
-      dispatchBackClickEvent();
-    } else if (checkIsPointWithinElement(point, fastForwardButtonRef.current)) {
-      dispatchForwardClickEvent();
-    } else if (checkIsPointWithinElement(point, playPauseButtonRef.current)) {
-      dispatchPlayPauseClickEvent();
-    }
-  }, []);
-
-  const handlePan = useCallback((_: PointerEvent, info: PanInfo) => {
-    if (!rootContainerRef.current) {
-      return;
-    }
-
-    const { centerPoint } = getCircularBoundingInfo(
-      rootContainerRef.current.getBoundingClientRect()
-    );
-    const startPoint = startPointRef.current;
-    const currentPoint = info.point;
-
-    const startAngleDeg = getAngleBetweenPoints(startPoint, centerPoint);
-    const currentAngleDeg = getAngleBetweenPoints(currentPoint, centerPoint);
-    const angleDelta = currentAngleDeg - startAngleDeg;
-    const threshold = isTouchRef.current
-      ? TOUCH_ANGLE_OFFSET_THRESHOLD
-      : ANGLE_OFFSET_THRESHOLD;
-    const direction = getScrollDirection(angleDelta, threshold);
-    const hasScrolled = Math.abs(angleDelta) > threshold;
-
-    if (hasScrolled) {
-      hasScrolledRef.current = true;
-      startPointRef.current = currentPoint;
-
-      const now = performance.now();
-      const timeSinceLastTick = now - lastScrollTimeRef.current;
-      const directionChanged = direction !== lastDirectionRef.current;
-
-      if (
-        directionChanged ||
-        lastScrollTimeRef.current === 0 ||
-        timeSinceLastTick > VELOCITY_TIMEOUT_MS
+  const handleWheelPress = useCallback(
+    (point: { x: number; y: number }) => {
+      // Menu button is handled by its own pointer event handlers (long press support)
+      // so we exclude it from the pan gesture system
+      if (checkIsPointWithinElement(point, rewindButtonRef.current)) {
+        triggerClickSound();
+        dispatchBackClickEvent();
+      } else if (
+        checkIsPointWithinElement(point, fastForwardButtonRef.current)
       ) {
-        velocityRef.current = 0;
-      } else {
-        const rawVelocity = 1000 / timeSinceLastTick;
-        velocityRef.current =
-          (15 * velocityRef.current + rawVelocity) / 16;
+        triggerClickSound();
+        dispatchForwardClickEvent();
+      } else if (checkIsPointWithinElement(point, playPauseButtonRef.current)) {
+        triggerClickSound();
+        dispatchPlayPauseClickEvent();
+      }
+    },
+    [triggerClickSound]
+  );
+
+  const handlePan = useCallback(
+    (_: PointerEvent, info: PanInfo) => {
+      if (!rootContainerRef.current) {
+        return;
       }
 
-      lastScrollTimeRef.current = now;
-      lastDirectionRef.current = direction;
+      const { centerPoint } = getCircularBoundingInfo(
+        rootContainerRef.current.getBoundingClientRect()
+      );
+      const startPoint = startPointRef.current;
+      const currentPoint = info.point;
 
-      dispatchScrollEvent(direction, velocityRef.current);
-    }
-  }, []);
+      const startAngleDeg = getAngleBetweenPoints(startPoint, centerPoint);
+      const currentAngleDeg = getAngleBetweenPoints(currentPoint, centerPoint);
+      const angleDelta = currentAngleDeg - startAngleDeg;
+      const threshold = isTouchRef.current
+        ? TOUCH_ANGLE_OFFSET_THRESHOLD
+        : ANGLE_OFFSET_THRESHOLD;
+      const direction = getScrollDirection(angleDelta, threshold);
+      const hasScrolled = Math.abs(angleDelta) > threshold;
+
+      if (hasScrolled) {
+        hasScrolledRef.current = true;
+        startPointRef.current = currentPoint;
+
+        const now = performance.now();
+        const timeSinceLastTick = now - lastScrollTimeRef.current;
+        const directionChanged = direction !== lastDirectionRef.current;
+
+        if (
+          directionChanged ||
+          lastScrollTimeRef.current === 0 ||
+          timeSinceLastTick > VELOCITY_TIMEOUT_MS
+        ) {
+          velocityRef.current = 0;
+        } else {
+          const rawVelocity = 1000 / timeSinceLastTick;
+          velocityRef.current =
+            (15 * velocityRef.current + rawVelocity) / 16;
+        }
+
+        lastScrollTimeRef.current = now;
+        lastDirectionRef.current = direction;
+
+        triggerClickSound();
+        dispatchScrollEvent(direction, velocityRef.current);
+      }
+    },
+    [triggerClickSound]
+  );
 
   const handlePanEnd = useCallback(
     (event: PointerEvent, info: PanInfo) => {
@@ -256,12 +286,14 @@ export const ClickWheel = () => {
       return;
     }
 
+    triggerClickSound();
     dispatchCenterClickEvent();
-  }, []);
+  }, [triggerClickSound]);
 
   const handleCenterButtonLongPress = useCallback(() => {
+    triggerClickSound();
     dispatchCenterLongClickEvent();
-  }, []);
+  }, [triggerClickSound]);
 
   const handleMenuButtonPress = useCallback(() => {
     // If the user scrolled during a pan gesture, don't trigger a press event
@@ -269,8 +301,9 @@ export const ClickWheel = () => {
       return;
     }
 
+    triggerClickSound();
     dispatchMenuClickEvent();
-  }, []);
+  }, [triggerClickSound]);
 
   const handleMenuButtonLongPress = useCallback(() => {
     // If the user scrolled, don't trigger the long press event
@@ -278,8 +311,9 @@ export const ClickWheel = () => {
       return;
     }
 
+    triggerClickSound();
     dispatchMenuLongPressEvent();
-  }, []);
+  }, [triggerClickSound]);
 
   useEventListener("keydown", handleKeyPress);
 

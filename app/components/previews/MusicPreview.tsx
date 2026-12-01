@@ -18,8 +18,7 @@ const Container = styled(motion.div)`
 `;
 
 const MusicPreview = () => {
-  const { isSpotifyAuthorized, isAppleAuthorized, isYoutubeAuthorized } =
-    useSettings();
+  const { isYoutubeAuthorized } = useSettings();
 
   const {
     data: albums,
@@ -44,7 +43,7 @@ const MusicPreview = () => {
 
   return (
     <Container {...previewSlideRight}>
-      {!isSpotifyAuthorized && !isAppleAuthorized && !isYoutubeAuthorized ? (
+      {!isYoutubeAuthorized ? (
         <AuthPrompt message="Sign in to view your library" />
       ) : isLoading && !albums ? (
         <LoadingScreen backgroundColor="linear-gradient(180deg, #B1B5C0 0%, #686E7A 100%)" />

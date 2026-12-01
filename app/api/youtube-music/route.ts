@@ -557,7 +557,7 @@ export async function POST(request: NextRequest) {
             response.status
           );
           return apiError(
-            "Signed out locally, but Google rejected token revocation. Revoke iPod.js from your Google Account permissions.",
+            "Signed out locally, but Google rejected token revocation. Revoke iPod from your Google Account permissions.",
             502
           );
         }
@@ -567,7 +567,7 @@ export async function POST(request: NextRequest) {
           error
         );
         return apiError(
-          "Signed out locally, but Google could not be asked to revoke the token. Revoke iPod.js from your Google Account permissions.",
+          "Signed out locally, but Google could not be asked to revoke the token. Revoke iPod from your Google Account permissions.",
           502
         );
       }

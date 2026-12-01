@@ -1,13 +1,15 @@
+const smoothEase = [0.22, 1, 0.36, 1] as const;
+
 export const slideRightAnimation = {
   variants: {
     closed: { x: "100%" },
     open: {
       x: 0,
-      transition: { duration: 0.3, type: "tween" as const },
+      transition: { duration: 0.26, ease: smoothEase },
     },
     closing: {
       x: "100%",
-      transition: { duration: 0.3, type: "tween" as const },
+      transition: { duration: 0.24, ease: smoothEase },
     },
   },
   initial: "closed",
@@ -20,11 +22,11 @@ export const slideLeftAnimation = {
     closed: { x: "-110%" },
     open: {
       x: 0,
-      transition: { duration: 0.3, type: "tween" as const },
+      transition: { duration: 0.26, ease: smoothEase },
     },
     closing: {
       x: "-110%",
-      transition: { duration: 0.3, type: "tween" as const },
+      transition: { duration: 0.24, ease: smoothEase },
     },
   },
   initial: "closed",
@@ -37,11 +39,11 @@ export const slideUpAnimation = {
     closed: { y: "110%" },
     open: {
       y: 0,
-      transition: { duration: 0.3, type: "tween" as const },
+      transition: { duration: 0.26, ease: smoothEase },
     },
     closing: {
       y: "110%",
-      transition: { duration: 0.3, type: "tween" as const },
+      transition: { duration: 0.24, ease: smoothEase },
     },
   },
   initial: "closed",

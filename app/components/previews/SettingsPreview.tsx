@@ -35,7 +35,7 @@ const SettingsPreview = () => {
   return (
     <Container>
       <Image alt="React logo" src={`${APP_URL}/react_logo.svg`} />
-      <Text>iPod.js</Text>
+      <Text>iPod</Text>
       <Subtext>by Tanner V</Subtext>
     </Container>
   );

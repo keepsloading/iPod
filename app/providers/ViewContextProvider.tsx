@@ -1,4 +1,4 @@
-import { createContext, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 
 import { SelectableListOption } from "@/components/SelectableList";
 import { SplitScreenPreview } from "@/components/previews";
@@ -87,7 +87,7 @@ type ViewContextStateType = [
 export const ViewContext = createContext<ViewContextStateType>([
   {
     viewStack: [],
-    headerTitle: "iPod.js",
+    headerTitle: "iPod",
     preview: SplitScreenPreview.Music,
   },
   () => {},
@@ -96,6 +96,18 @@ export const ViewContext = createContext<ViewContextStateType>([
 interface Props {
   children: React.ReactNode;
 }
+
+const getHeaderTitleForView = (view?: ViewInstance): string | undefined => {
+  if (!view) return undefined;
+  if (view.type === "screen") {
+    const config = VIEW_REGISTRY[view.id];
+    return view.headerTitle ?? config?.title ?? view.id;
+  }
+  if (view.type === "actionSheet") {
+    return view.headerTitle;
+  }
+  return undefined;
+};
 
 const ViewContextProvider = ({ children }: Props) => {
   const baseView: ScreenViewInstance<"home"> = {
@@ -109,6 +121,55 @@ const ViewContextProvider = ({ children }: Props) => {
     headerTitle: VIEW_REGISTRY.home.title,
     preview: SplitScreenPreview.Music,
   });
+
+  const pushedDepthRef = useRef(0);
+  const ignoringPopCountRef = useRef(0);
+
+  // Sync browser history with viewStack depth so Android back button navigates back inside the app
+  useEffect(() => {
+    const depth = Math.max(0, viewContextState.viewStack.length - 1);
+    const diff = depth - pushedDepthRef.current;
+
+    if (diff > 0) {
+      for (let i = 0; i < diff; i++) {
+        pushedDepthRef.current += 1;
+        window.history.pushState({ ipodDepth: pushedDepthRef.current }, "");
+      }
+    } else if (diff < 0) {
+      pushedDepthRef.current = depth;
+      ignoringPopCountRef.current += 1;
+      window.history.go(diff);
+    }
+  }, [viewContextState.viewStack.length]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (ignoringPopCountRef.current > 0) {
+        ignoringPopCountRef.current -= 1;
+        return;
+      }
+
+      if (pushedDepthRef.current > 0) {
+        pushedDepthRef.current -= 1;
+      }
+
+      setViewContextState((prevState) => {
+        if (prevState.viewStack.length <= 1) {
+          return prevState;
+        }
+        const nextStack = prevState.viewStack.slice(0, -1);
+        const topView = nextStack[nextStack.length - 1];
+        return {
+          ...prevState,
+          viewStack: nextStack,
+          headerTitle: getHeaderTitleForView(topView) ?? prevState.headerTitle,
+        };
+      });
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   return (
     <ViewContext.Provider value={[viewContextState, setViewContextState]}>

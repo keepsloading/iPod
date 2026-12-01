@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { defineView } from "@/components/views/defineView";
 import { getConditionalOption } from "@/components/SelectableList";
@@ -7,21 +7,13 @@ import SelectableListView from "@/components/SelectableListView";
 import { SplitScreenPreview } from "@/components/previews";
 import {
   useAudioPlayer,
-  useMusicKit,
   useSettings,
   useSignInOptions,
-  useSpotifySDK,
   useYoutubeMusic,
   useViewContext,
 } from "@/hooks";
 
 const THEMES = ["silver", "black", "u2"] as const;
-
-const SERVICE_LABELS = {
-  apple: "Apple Music",
-  spotify: "Spotify",
-  youtube: "YouTube Music",
-} as const;
 
 const formatCurrentLabel = (label: string, isCurrent: boolean) =>
   `${label}${isCurrent ? " (Current)" : ""}`;
@@ -34,47 +26,54 @@ const getThemeLabel = (theme: (typeof THEMES)[number]) => {
 const _SettingsView = () => {
   const {
     isAuthorized,
-    isAppleAuthorized,
-    isSpotifyAuthorized,
     isYoutubeAuthorized,
     isOffline,
-    service,
     deviceTheme,
     setDeviceTheme,
     shuffleMode,
     repeatMode,
     hapticsEnabled,
     setHapticsEnabled,
+    clickSoundEnabled,
+    setClickSoundEnabled,
   } = useSettings();
-  const { setShuffleMode, setRepeatMode } = useAudioPlayer();
-  const { signIn: signInWithApple, signOut: signOutApple } = useMusicKit();
-  const { signOut: signOutSpotify, signIn: signInWithSpotify } =
-    useSpotifySDK();
-  const { signIn: signInWithYoutube, signOut: signOutYoutube } =
-    useYoutubeMusic();
+  const { setShuffleMode, setRepeatMode, reset } = useAudioPlayer();
+  const { signOut: signOutYoutube } = useYoutubeMusic();
   const signInOptions = useSignInOptions();
-  const { reset } = useAudioPlayer();
   const { showPopup } = useViewContext();
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  const createResetHandler = useCallback(
-    (handler: () => void | Promise<void>) => () => {
-      reset();
-      handler();
-    },
-    [reset]
-  );
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    syncFullscreen();
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () =>
+      document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
 
-  const createSignOutHandler = useCallback(
-    (serviceName: string, handler: () => void | Promise<void>) => async () => {
-      reset();
-      await handler();
-      showPopup({
-        title: "Signed Out",
-        description: `You have been signed out of ${serviceName}.`,
-      });
-    },
-    [reset, showPopup]
-  );
+  const setFullscreen = useCallback(async (enabled: boolean) => {
+    if (typeof document === "undefined") return;
+    try {
+      if (enabled && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.();
+      } else if (!enabled && document.fullscreenElement) {
+        await document.exitFullscreen?.();
+      }
+    } catch {
+      // Browser may block fullscreen if not triggered by a direct gesture
+    }
+  }, []);
+
+  const handleSignOutYoutube = useCallback(async () => {
+    reset();
+    await signOutYoutube();
+    showPopup({
+      title: "Signed Out",
+      description: "You have been signed out of YouTube Music.",
+    });
+  }, [reset, showPopup, signOutYoutube]);
 
   const themeOptions: SelectableListOption[] = useMemo(
     () =>
@@ -87,71 +86,6 @@ const _SettingsView = () => {
     [deviceTheme, setDeviceTheme]
   );
 
-  const serviceOptions: SelectableListOption[] = useMemo(
-    () => [
-      {
-        type: "action",
-        isSelected: service === "apple",
-        label: formatCurrentLabel(SERVICE_LABELS.apple, service === "apple"),
-        onSelect: createResetHandler(signInWithApple),
-      },
-      {
-        type: "action",
-        isSelected: service === "spotify",
-        label: formatCurrentLabel(
-          SERVICE_LABELS.spotify,
-          service === "spotify"
-        ),
-        onSelect: createResetHandler(signInWithSpotify),
-      },
-      {
-        type: "action",
-        isSelected: service === "youtube",
-        label: formatCurrentLabel(
-          SERVICE_LABELS.youtube,
-          service === "youtube"
-        ),
-        onSelect: createResetHandler(signInWithYoutube),
-      },
-    ],
-    [
-      service,
-      createResetHandler,
-      signInWithApple,
-      signInWithSpotify,
-      signInWithYoutube,
-    ]
-  );
-
-  const signOutOptions: SelectableListOption[] = useMemo(
-    () => [
-      ...getConditionalOption(isAppleAuthorized, {
-        type: "action",
-        label: SERVICE_LABELS.apple,
-        onSelect: createSignOutHandler(SERVICE_LABELS.apple, signOutApple),
-      }),
-      ...getConditionalOption(isSpotifyAuthorized, {
-        type: "action",
-        label: SERVICE_LABELS.spotify,
-        onSelect: createSignOutHandler(SERVICE_LABELS.spotify, signOutSpotify),
-      }),
-      ...getConditionalOption(isYoutubeAuthorized, {
-        type: "action",
-        label: SERVICE_LABELS.youtube,
-        onSelect: createSignOutHandler(SERVICE_LABELS.youtube, signOutYoutube),
-      }),
-    ],
-    [
-      isAppleAuthorized,
-      isSpotifyAuthorized,
-      isYoutubeAuthorized,
-      createSignOutHandler,
-      signOutApple,
-      signOutSpotify,
-      signOutYoutube,
-    ]
-  );
-
   const options: SelectableListOption[] = useMemo(
     () => [
       {
@@ -160,13 +94,6 @@ const _SettingsView = () => {
         viewId: "about",
         preview: SplitScreenPreview.Settings,
       },
-      /** Add an option to select between services signed into more than one. */
-      ...getConditionalOption(isAuthorized && !isOffline, {
-        type: "actionSheet",
-        label: "Choose service",
-        listOptions: serviceOptions,
-        preview: SplitScreenPreview.Service,
-      }),
       /** Add shuffle mode options */
       ...getConditionalOption(isAuthorized, {
         type: "actionSheet",
@@ -227,6 +154,25 @@ const _SettingsView = () => {
       },
       {
         type: "actionSheet",
+        label: "Click sound",
+        listOptions: [
+          {
+            type: "action",
+            isSelected: clickSoundEnabled,
+            label: `On ${clickSoundEnabled ? "(Current)" : ""}`,
+            onSelect: () => setClickSoundEnabled(true),
+          },
+          {
+            type: "action",
+            isSelected: !clickSoundEnabled,
+            label: `Off ${!clickSoundEnabled ? "(Current)" : ""}`,
+            onSelect: () => setClickSoundEnabled(false),
+          },
+        ],
+        preview: SplitScreenPreview.Settings,
+      },
+      {
+        type: "actionSheet",
         label: "Haptic feedback",
         listOptions: [
           {
@@ -244,33 +190,55 @@ const _SettingsView = () => {
         ],
         preview: SplitScreenPreview.Settings,
       },
+      {
+        type: "actionSheet",
+        label: "Fullscreen",
+        listOptions: [
+          {
+            type: "action",
+            isSelected: isFullscreen,
+            label: `On ${isFullscreen ? "(Current)" : ""}`,
+            onSelect: () => void setFullscreen(true),
+          },
+          {
+            type: "action",
+            isSelected: !isFullscreen,
+            label: `Off ${!isFullscreen ? "(Current)" : ""}`,
+            onSelect: () => void setFullscreen(false),
+          },
+        ],
+        preview: SplitScreenPreview.Settings,
+      },
       ...getConditionalOption(!!signInOptions, {
         type: "actionSheet",
         label: "Sign in",
         listOptions: signInOptions ?? [],
         preview: SplitScreenPreview.Music,
       }),
-      /** Show the signout option for any services that are authenticated. */
-      ...getConditionalOption(isAuthorized && !isOffline, {
-        type: "actionSheet",
-        label: "Sign out",
-        listOptions: signOutOptions,
+      ...getConditionalOption(isYoutubeAuthorized && !isOffline, {
+        type: "action",
+        label: "Sign out (YouTube Music)",
+        onSelect: () => void handleSignOutYoutube(),
         preview: SplitScreenPreview.Service,
       }),
     ],
     [
       isAuthorized,
+      isYoutubeAuthorized,
       isOffline,
-      serviceOptions,
       themeOptions,
       signInOptions,
-      signOutOptions,
+      handleSignOutYoutube,
       shuffleMode,
       setShuffleMode,
       repeatMode,
       setRepeatMode,
+      clickSoundEnabled,
+      setClickSoundEnabled,
       hapticsEnabled,
       setHapticsEnabled,
+      isFullscreen,
+      setFullscreen,
     ]
   );
 

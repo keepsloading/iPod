@@ -2,6 +2,35 @@ import styled from "styled-components";
 import { Screen, Unit } from "@/utils/constants";
 import { DeviceThemeName, getTheme } from "@/utils/themes";
 
+export const FullscreenButton = styled.button`
+  position: fixed;
+  top: max(env(safe-area-inset-top), 12px);
+  right: max(env(safe-area-inset-right), 12px);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(20, 20, 24, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  transition: transform 0.18s ease, background 0.18s ease, opacity 0.18s ease;
+
+  &:hover {
+    background: rgba(20, 20, 24, 0.8);
+    transform: scale(1.06);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+`;
+
 export const Shell = styled.div<{ $deviceTheme: DeviceThemeName }>`
   position: relative;
   display: flex;
@@ -22,7 +51,7 @@ export const Shell = styled.div<{ $deviceTheme: DeviceThemeName }>`
       color-stop(50%, transparent),
       to(rgba(250, 250, 250, 0.3))
     );
-  animation: descend 1.5s ease;
+  animation: descend 0.8s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
 
   @media (prefers-color-scheme: dark) {
@@ -32,17 +61,20 @@ export const Shell = styled.div<{ $deviceTheme: DeviceThemeName }>`
   ${Screen.SM.MediaQuery} {
     animation: none;
     width: 100vw;
+    max-width: 430px;
     height: 100dvh;
     min-height: 100dvh;
     max-height: unset;
     border-radius: 0;
-    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    padding: max(env(safe-area-inset-top), 14px) 16px
+      max(env(safe-area-inset-bottom), 14px);
+    justify-content: space-between;
     -webkit-box-reflect: unset;
   }
 
   @keyframes descend {
     0% {
-      transform: scale(0.3);
+      transform: scale(0.85);
       opacity: 0;
     }
 
@@ -61,7 +93,7 @@ export const ScreenContainer = styled.div`
   border-radius: ${Unit.XS};
   overflow: hidden;
   background: white;
-  animation: fadeFromBlack 0.5s;
+  animation: fadeFromBlack 0.4s ease-out;
 
   @keyframes fadeFromBlack {
     0% {
@@ -70,15 +102,29 @@ export const ScreenContainer = styled.div`
   }
 
   ${Screen.SM.MediaQuery} {
+    flex: 0 0 auto;
+    width: 100%;
     height: auto;
-    min-height: 0;
-    flex: 1;
-    margin: ${Unit.MD} ${Unit.MD} 0;
+    aspect-ratio: 4 / 3;
+    max-height: 44dvh;
+    margin: 0;
+    border: 4px solid #111;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   }
 `;
 
 export const ClickWheelContainer = styled.div`
   margin: auto;
+
+  ${Screen.SM.MediaQuery} {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+  }
 `;
 
 export const Sticker = styled.div<{ $deviceTheme: DeviceThemeName }>`

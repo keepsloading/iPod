@@ -38,12 +38,6 @@ const _HomeView = () => {
       },
       {
         type: "view",
-        label: "Games",
-        viewId: "games",
-        preview: SplitScreenPreview.Games,
-      },
-      {
-        type: "view",
         label: "Settings",
         viewId: "settings",
         preview: SplitScreenPreview.Settings,
@@ -88,7 +82,7 @@ export const HomeView = Object.assign(_HomeView, {
   viewConfig: defineView({
     component: _HomeView,
     type: "split",
-    title: "iPod.js",
+    title: "iPod",
     isSplitScreen: true,
   }),
 });

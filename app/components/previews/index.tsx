@@ -1,4 +1,3 @@
-import GamesPreview from "./GamesPreview";
 import MusicPreview from "./MusicPreview";
 import NowPlayingPreview from "./NowPlayingPreview";
 import ServicePreview from "./ServicePreview";
@@ -7,7 +6,6 @@ import ThemePreview from "./ThemePreview";
 
 export enum SplitScreenPreview {
   Music = "music",
-  Games = "games",
   Settings = "settings",
   NowPlaying = "nowPlaying",
   Service = "service",
@@ -16,7 +14,6 @@ export enum SplitScreenPreview {
 
 export const Previews = {
   [SplitScreenPreview.Music]: () => <MusicPreview />,
-  [SplitScreenPreview.Games]: () => <GamesPreview />,
   [SplitScreenPreview.Settings]: () => <SettingsPreview />,
   [SplitScreenPreview.NowPlaying]: () => <NowPlayingPreview />,
   [SplitScreenPreview.Service]: () => <ServicePreview />,

@@ -3,10 +3,8 @@ import { AlbumView } from "./AlbumView";
 import { AlbumsView } from "./AlbumsView";
 import { ArtistView } from "./ArtistView";
 import { ArtistsView } from "./ArtistsView";
-import { BrickGameView } from "./BrickGameView";
 import { CoverFlowView } from "./CoverFlowView";
 import { DiscoverView } from "./DiscoverView";
-import { GamesView } from "./GamesView";
 import { HomeView } from "./HomeView";
 import { MusicView } from "./MusicView";
 import { NowPlayingView } from "./NowPlayingView";
@@ -14,13 +12,11 @@ import { PlaylistView } from "./PlaylistView";
 import { PlaylistsView } from "./PlaylistsView";
 import { SearchView } from "./SearchView";
 import { SettingsView } from "./SettingsView";
-import { SolitaireGameView } from "./SolitaireGameView";
 import { SongsView } from "./SongsView";
 
 export const VIEW_REGISTRY = {
   home: HomeView.viewConfig,
   music: MusicView.viewConfig,
-  games: GamesView.viewConfig,
   settings: SettingsView.viewConfig,
   about: AboutView.viewConfig,
   artists: ArtistsView.viewConfig,
@@ -33,8 +29,6 @@ export const VIEW_REGISTRY = {
   playlist: PlaylistView.viewConfig,
   search: SearchView.viewConfig,
   discover: DiscoverView.viewConfig,
-  brickGame: BrickGameView.viewConfig,
-  solitaireGame: SolitaireGameView.viewConfig,
   coverFlow: CoverFlowView.viewConfig,
 } as const;
 

@@ -1,12 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import {
-  useMKDataFetcher,
-  useMusicKit,
-  useSettings,
-  useSpotifyDataFetcher,
-  useYoutubeMusicDataFetcher,
-} from "@/hooks";
+import { useSettings, useYoutubeMusicDataFetcher } from "@/hooks";
 
 interface UserLibraryProps {
   inLibrary?: boolean;
@@ -73,30 +67,14 @@ export interface DataFetcher {
 }
 
 const useResolvedFetcher = () => {
-  const spotifyDataFetcher = useSpotifyDataFetcher();
-  const appleDataFetcher = useMKDataFetcher();
-  const {
-    service,
-    isAppleAuthorized,
-    isSpotifyAuthorized,
-    isYoutubeAuthorized,
-  } = useSettings();
-  const { isConfigured } = useMusicKit();
+  const { isYoutubeAuthorized } = useSettings();
   const youtubeMusicDataFetcher = useYoutubeMusicDataFetcher();
 
-  const enabled =
-    (service === "apple" && isAppleAuthorized && isConfigured) ||
-    (service === "spotify" && isSpotifyAuthorized) ||
-    (service === "youtube" && isYoutubeAuthorized);
-
-  const fetcher: DataFetcher =
-    service === "spotify"
-      ? spotifyDataFetcher
-      : service === "youtube"
-        ? youtubeMusicDataFetcher
-        : appleDataFetcher;
-
-  return { fetcher, service, enabled };
+  return {
+    fetcher: youtubeMusicDataFetcher as DataFetcher,
+    service: "youtube" as const,
+    enabled: isYoutubeAuthorized,
+  };
 };
 
 export const useFetchAlbum = (

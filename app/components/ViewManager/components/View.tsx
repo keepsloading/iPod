@@ -27,8 +27,10 @@ interface ContentTransitionContainerProps {
 /** Slides the view to the left if it isn't at the top of the stack. */
 const ContentTransitionContainer = styled.div<ContentTransitionContainerProps>`
   height: 100%;
-  transition: transform 0.3s;
-  transform: ${(props) => props.$isHidden && "translateX(-100%)"};
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: ${(props) =>
+    props.$isHidden ? "translate3d(-100%, 0, 0)" : "translate3d(0, 0, 0)"};
+  will-change: transform;
   overflow: auto;
 `;
 

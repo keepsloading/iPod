@@ -67,7 +67,7 @@ const _AboutView = () => {
       <ListContainer>
         <TitleContainer>
           <Image alt="iPod" src={`${APP_URL}/ipod_logo.svg`} />
-          <Title>iPod.js</Title>
+          <Title>iPod</Title>
         </TitleContainer>
         <Description>
           Made with{" "}
