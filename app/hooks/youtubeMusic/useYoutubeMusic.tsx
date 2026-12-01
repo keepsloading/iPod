@@ -83,6 +83,19 @@ export const YouTubeMusicProvider = ({
       return;
     }
 
+    const configResponse = await fetch(
+      `${API_URL}/youtube-music?action=oauth-config`,
+      { credentials: "same-origin" }
+    ).catch(() => undefined);
+    const config = (await configResponse?.json().catch(() => undefined)) as
+      | { configured?: boolean }
+      | undefined;
+
+    if (config?.configured) {
+      window.location.assign(`${API_URL}/youtube-music?action=oauth-login`);
+      return;
+    }
+
     const response = await fetch(`${API_URL}/youtube-music?action=login`, {
       method: "POST",
       credentials: "same-origin",

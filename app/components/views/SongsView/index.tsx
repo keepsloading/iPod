@@ -16,7 +16,7 @@ const _SongsView = ({ songs }: Props) => {
       songs.map((song) => ({
         type: "song",
         label: song.name,
-        sublabel: `${song.artistName} • ${song.albumName}`,
+        sublabel: [song.artistName, song.albumName].filter(Boolean).join(" • ") || "YouTube Music",
         queueOptions: {
           song,
           startPosition: 0,

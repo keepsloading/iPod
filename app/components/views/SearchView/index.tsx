@@ -28,11 +28,15 @@ const _SearchView = () => {
     lazy: true,
   });
 
-  const handleEnterPress = useCallback(() => {
-    if (searchTerm) {
-      refetch();
-    }
-  }, [refetch, searchTerm]);
+  const handleEnterPress = useCallback(
+    (query: string) => {
+      if (query.trim()) {
+        setSearchTerm(query.trim());
+        setTimeout(() => void refetch(), 0);
+      }
+    },
+    [refetch]
+  );
 
   const { showKeyboard } = useKeyboardInput({
     onChange: (value) => setSearchTerm(value),

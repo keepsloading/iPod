@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { useViewContext } from "@/hooks";
 import { useEventListener } from "@/hooks/utils";
+
+export const IPOD_KEYBOARD_EVENT = "ipod-keyboard-input";
 
 interface KeyboardInputHook {
   value: string;
@@ -13,7 +15,7 @@ interface Props {
   /** By default, we only allow dispatching of keypresses by the keyboard.
    * This can be overridden by setting `readOnly` to false. */
   readOnly?: boolean;
-  onEnterPress?: () => void;
+  onEnterPress?: (currentValue: string) => void;
   onChange?: (value: string) => void;
 }
 
@@ -25,22 +27,29 @@ const useKeyboardInput = ({
 }: Props = {}): KeyboardInputHook => {
   const { showKeyboard: showKeyboardView, hideView } = useViewContext();
   const [value, setValue] = useState(initialValue);
+  const valueRef = useRef(initialValue);
 
   const showKeyboard = useCallback(() => {
-    showKeyboardView({ id: "keyboard", initialValue: value });
-  }, [showKeyboardView, value]);
+    showKeyboardView({ id: "keyboard", initialValue: valueRef.current });
+  }, [showKeyboardView]);
 
-  useEventListener("input", ({ detail }) => {
-    // TODO: Only trigger keyboard input for one screen at a time.
-    const { key, value: nextValue } = detail ?? {};
+  useEventListener(IPOD_KEYBOARD_EVENT, (event: CustomEvent) => {
+    const detail = event?.detail;
+    if (!detail || typeof detail !== "object") return;
+
+    const { key, value: nextValue } = detail as {
+      key?: string;
+      value?: string;
+    };
 
     if (key === "Enter") {
-      onEnterPress();
+      onEnterPress(valueRef.current);
       hideView("keyboard");
       return;
     }
 
     if (typeof nextValue === "string") {
+      valueRef.current = nextValue;
       setValue(nextValue);
       onChange(nextValue);
       return;
@@ -57,6 +66,7 @@ const useKeyboardInput = ({
         newValue = `${prevValue}${key}`;
       }
 
+      valueRef.current = newValue;
       onChange(newValue);
       return newValue;
     });
@@ -68,13 +78,11 @@ const useKeyboardInput = ({
         return;
       }
 
-      const inputEvent = new CustomEvent("input", {
-        detail: {
-          key,
-        },
-      });
-
-      window.dispatchEvent(inputEvent);
+      window.dispatchEvent(
+        new CustomEvent(IPOD_KEYBOARD_EVENT, {
+          detail: { key },
+        })
+      );
     },
     [readOnly]
   );

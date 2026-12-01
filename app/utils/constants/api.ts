@@ -52,3 +52,17 @@ export function getSpotifyClientSecret() {
 export function getAppleDeveloperToken() {
   return getSecret("APPLE_DEVELOPER_TOKEN", { optional: true });
 }
+
+export async function getYoutubeOAuthClientId() {
+  return (
+    process.env.YOUTUBE_OAUTH_CLIENT_ID ??
+    (await getSecret("YOUTUBE_OAUTH_CLIENT_ID", { optional: true }))
+  );
+}
+
+export async function getYoutubeOAuthClientSecret() {
+  return (
+    process.env.YOUTUBE_OAUTH_CLIENT_SECRET ??
+    (await getSecret("YOUTUBE_OAUTH_CLIENT_SECRET", { optional: true }))
+  );
+}

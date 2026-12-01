@@ -9,6 +9,7 @@ import {
   useScrollHandler,
   useScrollIntoView,
 } from "@/hooks";
+import { IPOD_KEYBOARD_EVENT } from "@/hooks/navigation/useKeyboardInput";
 import { KeyboardInstance } from "@/providers/ViewContextProvider";
 import styled, { css } from "styled-components";
 import { Unit } from "@/utils/constants";
@@ -181,7 +182,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
   const dispatchInputValue = useCallback(
     (value: string) => {
       window.dispatchEvent(
-        new CustomEvent("input", {
+        new CustomEvent(IPOD_KEYBOARD_EVENT, {
           detail: {
             id: viewOptions.id,
             value,
@@ -196,7 +197,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
     (key: string) => {
       if (key === "Enter") {
         window.dispatchEvent(
-          new CustomEvent("input", {
+          new CustomEvent(IPOD_KEYBOARD_EVENT, {
             detail: {
               id: viewOptions.id,
               key: "Enter",

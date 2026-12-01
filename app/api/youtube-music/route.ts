@@ -8,11 +8,37 @@ import {
   YTNodes,
   type OAuth2Tokens,
 } from "youtubei.js/cf-worker";
+import {
+  getYoutubeOAuthClientId,
+  getYoutubeOAuthClientSecret,
+} from "@/utils/constants/api";
 
 const TOKEN_COOKIE = "ipod-youtube-music-tokens";
 const DEVICE_COOKIE = "ipod-youtube-music-device";
+const OAUTH_STATE_COOKIE = "ipod-youtube-oauth-state";
 const COOKIE_PATH = "/ipod";
 const TOKEN_MAX_AGE = 30 * 24 * 60 * 60;
+
+type DataApiTokens = {
+  mode: "data-api";
+  access_token: string;
+  refresh_token?: string;
+  expires_at: number;
+};
+
+type StoredTokens = OAuth2Tokens | DataApiTokens;
+
+const isDataApiTokens = (tokens?: StoredTokens): tokens is DataApiTokens =>
+  !!tokens &&
+  "mode" in tokens &&
+  tokens.mode === "data-api" &&
+  typeof tokens.access_token === "string";
+
+const isValidStoredTokens = (tokens?: StoredTokens): boolean => {
+  if (!tokens) return false;
+  if (isDataApiTokens(tokens)) return !!tokens.access_token;
+  return !!(tokens.access_token && tokens.refresh_token && tokens.expiry_date);
+};
 
 type DeviceState = {
   client: { client_id: string; client_secret: string };
@@ -359,6 +385,196 @@ const getExploreCatalog = async (publicClient: Innertube) => {
   };
 };
 
+const parseIsoDurationSeconds = (iso?: string): number => {
+  if (!iso) return 0;
+  const match = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  if (!match) return 0;
+  return (
+    Number(match[1] ?? 0) * 3600 +
+    Number(match[2] ?? 0) * 60 +
+    Number(match[3] ?? 0)
+  );
+};
+
+const getValidDataApiToken = async (
+  tokens: DataApiTokens
+): Promise<{ accessToken: string; updatedTokens?: DataApiTokens }> => {
+  if (Date.now() < tokens.expires_at - 60_000) {
+    return { accessToken: tokens.access_token };
+  }
+  if (!tokens.refresh_token) {
+    return { accessToken: tokens.access_token };
+  }
+  const [clientId, clientSecret] = await Promise.all([
+    getYoutubeOAuthClientId(),
+    getYoutubeOAuthClientSecret(),
+  ]);
+  if (!clientId || !clientSecret) {
+    return { accessToken: tokens.access_token };
+  }
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: tokens.refresh_token,
+      grant_type: "refresh_token",
+    }),
+  });
+  const result = (await response.json().catch(() => undefined)) as
+    | { access_token?: string; expires_in?: number }
+    | undefined;
+  if (!response.ok || !result?.access_token) {
+    throw new Error("YouTube session expired. Please sign in again.");
+  }
+  const updatedTokens: DataApiTokens = {
+    mode: "data-api",
+    access_token: result.access_token,
+    refresh_token: tokens.refresh_token,
+    expires_at: Date.now() + (result.expires_in ?? 3600) * 1000,
+  };
+  return { accessToken: updatedTokens.access_token, updatedTokens };
+};
+
+const fetchDataApiPlaylists = async (
+  accessToken: string
+): Promise<MediaApi.Playlist[]> => {
+  const response = await fetch(
+    "https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50",
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!response.ok) {
+    throw new Error(`YouTube Data API error (${response.status})`);
+  }
+  const json = (await response.json()) as {
+    items?: Array<{
+      id?: string;
+      snippet?: {
+        title?: string;
+        channelTitle?: string;
+        thumbnails?: Record<string, { url?: string }>;
+      };
+    }>;
+  };
+  const playlists: MediaApi.Playlist[] = (json.items ?? [])
+    .filter((item): item is typeof item & { id: string } => !!item.id)
+    .map((item) => {
+      const thumbs = item.snippet?.thumbnails;
+      const artworkUrl =
+        thumbs?.high?.url ?? thumbs?.medium?.url ?? thumbs?.default?.url;
+      return {
+        id: item.id,
+        name: item.snippet?.title ?? "Untitled playlist",
+        curatorName: item.snippet?.channelTitle ?? "YouTube",
+        url: `https://music.youtube.com/playlist?list=${encodeURIComponent(item.id)}`,
+        artwork: artworkUrl ? { url: artworkUrl } : undefined,
+        songs: [],
+      };
+    });
+  return playlists;
+};
+
+const fetchDataApiPlaylist = async (
+  accessToken: string,
+  playlistId: string
+): Promise<MediaApi.Playlist> => {
+  const [metaRes, itemsRes] = await Promise.all([
+    fetch(
+      `https://www.googleapis.com/youtube/v3/playlists?part=snippet&id=${encodeURIComponent(playlistId)}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    ),
+    fetch(
+      `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&playlistId=${encodeURIComponent(playlistId)}&maxResults=50`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    ),
+  ]);
+  if (!itemsRes.ok) {
+    throw new Error(`YouTube Data API playlist error (${itemsRes.status})`);
+  }
+  const metaJson = (await metaRes.json().catch(() => undefined)) as
+    | {
+        items?: Array<{
+          snippet?: {
+            title?: string;
+            channelTitle?: string;
+            thumbnails?: Record<string, { url?: string }>;
+          };
+        }>;
+      }
+    | undefined;
+  const itemsJson = (await itemsRes.json()) as {
+    items?: Array<{
+      snippet?: {
+        title?: string;
+        videoOwnerChannelTitle?: string;
+        thumbnails?: Record<string, { url?: string }>;
+        resourceId?: { videoId?: string };
+      };
+      contentDetails?: { videoId?: string };
+    }>;
+  };
+  const videoIds = (itemsJson.items ?? [])
+    .map((i) => i.contentDetails?.videoId ?? i.snippet?.resourceId?.videoId)
+    .filter((id): id is string => !!id);
+
+  const durations = new Map<string, number>();
+  if (videoIds.length > 0) {
+    const videosRes = await fetch(
+      `https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${encodeURIComponent(videoIds.slice(0, 50).join(","))}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    ).catch(() => undefined);
+    if (videosRes?.ok) {
+      const videosJson = (await videosRes.json().catch(() => undefined)) as
+        | {
+            items?: Array<{
+              id?: string;
+              contentDetails?: { duration?: string };
+            }>;
+          }
+        | undefined;
+      for (const v of videosJson?.items ?? []) {
+        if (v.id) {
+          durations.set(v.id, parseIsoDurationSeconds(v.contentDetails?.duration));
+        }
+      }
+    }
+  }
+
+  const songs: MediaApi.Song[] = [];
+  for (const item of itemsJson.items ?? []) {
+    const videoId =
+      item.contentDetails?.videoId ?? item.snippet?.resourceId?.videoId;
+    if (!videoId) continue;
+    const thumbs = item.snippet?.thumbnails;
+    const artworkUrl =
+      thumbs?.high?.url ?? thumbs?.medium?.url ?? thumbs?.default?.url;
+    songs.push({
+      id: videoId,
+      name: item.snippet?.title ?? "Unknown track",
+      artistName: item.snippet?.videoOwnerChannelTitle,
+      duration: durations.get(videoId) ?? 0,
+      trackNumber: 0,
+      url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+      artwork: artworkUrl ? { url: artworkUrl } : undefined,
+    });
+  }
+
+  const meta = metaJson?.items?.[0]?.snippet;
+  const metaThumbs = meta?.thumbnails;
+  const metaArtwork =
+    metaThumbs?.high?.url ?? metaThumbs?.medium?.url ?? metaThumbs?.default?.url;
+
+  return {
+    id: playlistId,
+    name: meta?.title ?? "YouTube Music playlist",
+    curatorName: meta?.channelTitle ?? "YouTube",
+    url: `https://music.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`,
+    artwork: metaArtwork ? { url: metaArtwork } : songs[0]?.artwork,
+    songs,
+  };
+};
+
 const apiError = (message: string, status: number) =>
   NextResponse.json({ error: message }, { status });
 
@@ -367,32 +583,75 @@ export async function GET(request: NextRequest) {
   const tokenCookie = cookieStore.get(TOKEN_COOKIE)?.value;
   const action = request.nextUrl.searchParams.get("action");
 
-  if (action === "status") {
-    const tokens = readJsonCookie<OAuth2Tokens>(tokenCookie);
-    const authorized = !!(
-      tokens?.access_token &&
-      tokens.refresh_token &&
-      tokens.expiry_date
+  if (action === "oauth-config") {
+    const [clientId, clientSecret] = await Promise.all([
+      getYoutubeOAuthClientId(),
+      getYoutubeOAuthClientSecret(),
+    ]);
+    return NextResponse.json({ configured: Boolean(clientId && clientSecret) });
+  }
+
+  if (action === "oauth-login") {
+    const [clientId, clientSecret] = await Promise.all([
+      getYoutubeOAuthClientId(),
+      getYoutubeOAuthClientSecret(),
+    ]);
+    if (!clientId || !clientSecret) {
+      return apiError(
+        "Official YouTube OAuth is not configured on this deployment.",
+        501
+      );
+    }
+    const state = crypto.randomUUID();
+    cookieStore.set(OAUTH_STATE_COOKIE, state, cookieOptions(600));
+    const redirectUri = `${request.nextUrl.origin}/ipod/api/youtube-music/callback`;
+    const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authUrl.searchParams.set("client_id", clientId);
+    authUrl.searchParams.set("redirect_uri", redirectUri);
+    authUrl.searchParams.set("response_type", "code");
+    authUrl.searchParams.set(
+      "scope",
+      "https://www.googleapis.com/auth/youtube.readonly"
     );
+    authUrl.searchParams.set("access_type", "offline");
+    authUrl.searchParams.set("prompt", "consent");
+    authUrl.searchParams.set("state", state);
+    return NextResponse.redirect(authUrl);
+  }
+
+  if (action === "status") {
+    const tokens = readJsonCookie<StoredTokens>(tokenCookie);
+    const authorized = isValidStoredTokens(tokens);
     if (tokenCookie && !authorized) cookieStore.delete(TOKEN_COOKIE);
     return NextResponse.json({ authorized });
   }
 
-  const tokens = readJsonCookie<OAuth2Tokens>(tokenCookie);
-  if (!tokens?.access_token || !tokens.refresh_token || !tokens.expiry_date) {
+  const tokens = readJsonCookie<StoredTokens>(tokenCookie);
+  if (!isValidStoredTokens(tokens) || !tokens) {
     return apiError("Connect your YouTube account to continue.", 401);
   }
 
   try {
-    let getUpdatedTokens: (() => OAuth2Tokens | undefined) | undefined;
+    let getUpdatedTokens: (() => StoredTokens | undefined) | undefined;
     let cachedClient: Innertube | undefined;
     const getAuthClient = async () => {
+      if (isDataApiTokens(tokens)) {
+        throw new Error("Data API token in use");
+      }
       if (!cachedClient) {
         const created = await createClient(tokens);
         cachedClient = created.innertube;
         getUpdatedTokens = created.getUpdatedTokens;
       }
       return cachedClient;
+    };
+    const getDataApiBearer = async (): Promise<string | undefined> => {
+      if (!isDataApiTokens(tokens)) return undefined;
+      const { accessToken, updatedTokens } = await getValidDataApiToken(tokens);
+      if (updatedTokens) {
+        getUpdatedTokens = () => updatedTokens;
+      }
+      return accessToken;
     };
     let data: unknown;
     switch (action) {
@@ -485,6 +744,11 @@ export async function GET(request: NextRequest) {
         break;
       }
       case "playlists": {
+        const bearer = await getDataApiBearer();
+        if (bearer) {
+          data = await fetchDataApiPlaylists(bearer);
+          break;
+        }
         const innertube = await getAuthClient();
         let playlists: MediaApi.Playlist[] = [];
         try {
@@ -518,6 +782,22 @@ export async function GET(request: NextRequest) {
         break;
       }
       case "library": {
+        const bearer = await getDataApiBearer();
+        if (bearer) {
+          const [playlists, exploreCatalog] = await Promise.all([
+            fetchDataApiPlaylists(bearer).catch(() => []),
+            createPublicMusicClient()
+              .then((c) => getExploreCatalog(c))
+              .catch(() => undefined),
+          ]);
+          data = {
+            songs: exploreCatalog?.songs ?? [],
+            albums: exploreCatalog?.albums ?? [],
+            artists: exploreCatalog?.artists ?? [],
+            playlists,
+          };
+          break;
+        }
         const innertube = await getAuthClient();
         let libraryData: {
           songs: MediaApi.Song[];
@@ -661,6 +941,11 @@ export async function GET(request: NextRequest) {
         const id = request.nextUrl.searchParams.get("id");
         if (!id || !/^[\w-]{1,128}$/.test(id)) {
           return apiError("A valid playlist ID is required.", 400);
+        }
+        const bearer = await getDataApiBearer();
+        if (bearer) {
+          data = await fetchDataApiPlaylist(bearer, id);
+          break;
         }
         try {
           const publicClient = await createPublicMusicClient();
@@ -862,22 +1147,23 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "logout") {
-    const tokens = readJsonCookie<OAuth2Tokens>(
+    const tokens = readJsonCookie<StoredTokens>(
       cookieStore.get(TOKEN_COOKIE)?.value
     );
     cookieStore.delete(TOKEN_COOKIE);
     cookieStore.delete(DEVICE_COOKIE);
+    cookieStore.delete(OAUTH_STATE_COOKIE);
 
     if (tokens?.access_token) {
+      const revokeUrl = isDataApiTokens(tokens)
+        ? "https://oauth2.googleapis.com/revoke"
+        : "https://www.youtube.com/o/oauth2/revoke";
       try {
-        const response = await fetch(
-          "https://www.youtube.com/o/oauth2/revoke",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({ token: tokens.access_token }),
-          }
-        );
+        const response = await fetch(revokeUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ token: tokens.access_token }),
+        });
         if (!response.ok) {
           console.error(
             "[youtube-music] OAuth revocation rejected:",
