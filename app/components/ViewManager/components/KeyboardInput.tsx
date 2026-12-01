@@ -9,8 +9,8 @@ import {
   useScrollHandler,
   useScrollIntoView,
   useSettings,
+  useViewContext,
 } from "@/hooks";
-import { IPOD_KEYBOARD_EVENT } from "@/hooks/navigation/useKeyboardInput";
 import { KeyboardInstance } from "@/providers/ViewContextProvider";
 import styled, { css } from "styled-components";
 import { playClickSound } from "@/utils/clickSound";
@@ -185,9 +185,11 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
   const viewOptions = viewStack[index];
   useMenuHideView(viewOptions.id);
   const { clickSoundEnabled } = useSettings();
+  const { hideView } = useViewContext();
   const [text, setText] = useState(viewOptions.initialValue ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
   const lastEnterSoundAtRef = useRef(0);
+  const lastSubmitAtRef = useRef(0);
 
   const triggerClickSound = useCallback(() => {
     if (clickSoundEnabled) playClickSound();
@@ -207,68 +209,58 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
     return () => clearTimeout(timer);
   }, []);
 
-  const dispatchInputValue = useCallback(
+  const updateText = useCallback(
     (value: string) => {
-      window.dispatchEvent(
-        new CustomEvent(IPOD_KEYBOARD_EVENT, {
-          detail: {
-            id: viewOptions.id,
-            targetViewId: viewOptions.targetViewId,
-            value,
-          },
-        })
-      );
+      setText(value);
+      viewOptions.onChange?.(value);
     },
-    [viewOptions.id]
+    [viewOptions]
   );
+
+  const submitText = useCallback(() => {
+    const now = Date.now();
+    if (now - lastSubmitAtRef.current < 250) return;
+    lastSubmitAtRef.current = now;
+    const value = inputRef.current?.value ?? text;
+    viewOptions.onEnterPress?.(value);
+    hideView("keyboard");
+  }, [hideView, text, viewOptions]);
 
   const handleSelect = useCallback(
     (key: string) => {
       if (key === "Enter") {
-        dispatchInputValue(inputRef.current?.value ?? text);
-        window.dispatchEvent(
-          new CustomEvent(IPOD_KEYBOARD_EVENT, {
-            detail: {
-              id: viewOptions.id,
-              targetViewId: viewOptions.targetViewId,
-              key: "Enter",
-            },
-          })
-        );
+        triggerEnterSound();
+        submitText();
         return;
       }
 
-      setText((prev) => {
-        const next =
-          key === "delete"
-            ? prev.slice(0, -1)
-            : key === " "
-              ? `${prev} `
-              : `${prev}${key}`;
-        dispatchInputValue(next);
-        return next;
-      });
+      const next =
+        key === "delete"
+          ? text.slice(0, -1)
+          : key === " "
+            ? `${text} `
+            : `${text}${key}`;
+      updateText(next);
     },
-    [dispatchInputValue, text, viewOptions.id, viewOptions.targetViewId]
+    [submitText, text, triggerEnterSound, updateText]
   );
 
   const handleNativeChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const next = event.target.value;
-      setText(next);
-      dispatchInputValue(next);
+      updateText(next);
       triggerClickSound();
     },
-    [dispatchInputValue, triggerClickSound]
+    [triggerClickSound, updateText]
   );
 
   const handleNativeSubmit = useCallback(
     (event: React.FormEvent) => {
       event.preventDefault();
       triggerEnterSound();
-      handleSelect("Enter");
+      submitText();
     },
-    [handleSelect, triggerEnterSound]
+    [submitText, triggerEnterSound]
   );
 
   const listOptions: SelectableListOption[] = useMemo(() => {
@@ -310,7 +302,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
                 e.preventDefault();
                 e.stopPropagation();
                 triggerEnterSound();
-                handleSelect("Enter");
+                submitText();
               }
             }}
             placeholder="Type & press Enter, or use ClickWheel"

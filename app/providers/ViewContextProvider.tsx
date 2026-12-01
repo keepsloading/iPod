@@ -52,6 +52,8 @@ export type KeyboardInstance = {
   id: "keyboard";
   targetViewId?: string;
   initialValue?: string;
+  onChange?: (value: string) => void;
+  onEnterPress?: (value: string) => void;
   onClose?: (..._args: any[]) => void;
 };
 
