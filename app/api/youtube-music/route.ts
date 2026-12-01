@@ -308,7 +308,16 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { innertube, getUpdatedTokens } = await createClient(tokens);
+    let getUpdatedTokens: (() => OAuth2Tokens | undefined) | undefined;
+    let cachedClient: Innertube | undefined;
+    const getAuthClient = async () => {
+      if (!cachedClient) {
+        const created = await createClient(tokens);
+        cachedClient = created.innertube;
+        getUpdatedTokens = created.getUpdatedTokens;
+      }
+      return cachedClient;
+    };
     let data: unknown;
     switch (action) {
       case "search": {
@@ -396,6 +405,7 @@ export async function GET(request: NextRequest) {
         break;
       }
       case "playlists": {
+        const innertube = await getAuthClient();
         try {
           const items = await getLibraryItems(innertube);
           data = items
@@ -409,6 +419,7 @@ export async function GET(request: NextRequest) {
           ]);
           const playlists = extractTvPlaylists([
             ...(feed?.playlists ?? []),
+            ...(lib?.playlists ?? []),
             ...(lib?.playlists_section?.contents ?? []),
           ]);
           if (lib?.liked_videos && !playlists.some((p) => p.id === "LL")) {
@@ -425,6 +436,7 @@ export async function GET(request: NextRequest) {
         break;
       }
       case "library": {
+        const innertube = await getAuthClient();
         try {
           const items = await getLibraryItems(innertube);
           const responsiveItems = items.filter(
@@ -465,6 +477,7 @@ export async function GET(request: NextRequest) {
             artists: [],
             playlists: extractTvPlaylists([
               ...(feed?.playlists ?? []),
+              ...(lib?.playlists ?? []),
               ...(lib?.playlists_section?.contents ?? []),
             ]),
           };
@@ -548,6 +561,7 @@ export async function GET(request: NextRequest) {
             songs,
           } satisfies MediaApi.Playlist;
         } catch {
+          const innertube = await getAuthClient();
           const playlist = await innertube.getPlaylist(id);
           const songs = extractTvSongs(playlist.videos ?? []);
           data = {
@@ -568,7 +582,7 @@ export async function GET(request: NextRequest) {
     }
 
     const response = NextResponse.json(data);
-    const updatedTokens = getUpdatedTokens();
+    const updatedTokens = getUpdatedTokens?.();
     if (updatedTokens) {
       response.cookies.set(
         TOKEN_COOKIE,
