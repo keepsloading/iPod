@@ -21,7 +21,7 @@ pnpm install
 pnpm dev
 ```
 
-On first run, you'll be prompted to enter values for each secret (Spotify credentials, Apple Developer Token). These are stored in a local Cloudflare Secrets Store managed by Wrangler.
+On first run, YouTube Music needs no preconfigured secrets. Spotify and Apple Music require their own credentials; you can skip those if you only plan to use YouTube Music.
 
 Visit **[http://127.0.0.1:3000/ipod](http://127.0.0.1:3000/ipod)** to start.
 
@@ -35,11 +35,11 @@ The OAuth client requests the scopes `http://gdata.youtube.com` and `https://www
 
 ## Secrets
 
-This project uses [Cloudflare Secrets Store](https://developers.cloudflare.com/secrets-store/) for managing secrets in both production and local development.
+Spotify and Apple Music credentials can be managed with [Cloudflare Secrets Store](https://developers.cloudflare.com/secrets-store/). YouTube Music uses Google's device authorization and does not require a Cloudflare secret.
 
 ### First-time setup
 
-Running `pnpm dev` will automatically detect missing secrets and prompt you for values. You can also run the setup manually:
+Running `pnpm dev` prompts for configured secrets. If using YouTube Music only, no secret setup is needed. To configure Spotify or Apple Music, run:
 
 ```bash
 pnpm sync-dev-vars
@@ -75,7 +75,7 @@ npx opennextjs-cloudflare build   # Bundle for Cloudflare Workers
 npx opennextjs-cloudflare deploy  # Deploy to production
 ```
 
-Production secrets are managed in the [Cloudflare Secrets Store](https://developers.cloudflare.com/secrets-store/) via the dashboard or `wrangler secrets-store` CLI.
+For Spotify or Apple Music, configure the required credentials in your own [Cloudflare Secrets Store](https://developers.cloudflare.com/secrets-store/) and bind them in `wrangler.jsonc`. YouTube Music does not need these secrets.
 
 ## Built With
 
