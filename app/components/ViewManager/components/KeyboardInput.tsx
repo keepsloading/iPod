@@ -265,6 +265,26 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
     [submitText, triggerEnterSound]
   );
 
+  useEffect(() => {
+    if (isHidden) return;
+
+    const handleOverlayEnter = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      if (event.target === inputRef.current) return;
+
+      // The focused virtual key can otherwise consume Enter instead of the
+      // search prompt. Catch it at the active overlay before clickwheel routing.
+      event.preventDefault();
+      event.stopPropagation();
+      triggerEnterSound();
+      submitText();
+    };
+
+    window.addEventListener("keydown", handleOverlayEnter, true);
+    return () =>
+      window.removeEventListener("keydown", handleOverlayEnter, true);
+  }, [isHidden, submitText, triggerEnterSound]);
+
   const listOptions: SelectableListOption[] = useMemo(() => {
     return keyboardOptions.map((option) => ({
       type: "action",
@@ -300,7 +320,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
             value={text}
             onChange={handleNativeChange}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 e.stopPropagation();
                 triggerEnterSound();
