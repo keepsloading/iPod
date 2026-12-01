@@ -69,6 +69,13 @@ pnpm sync-dev-vars
 
 Deployed on [Cloudflare Workers](https://workers.cloudflare.com/) via [OpenNext](https://opennext.js.org/cloudflare).
 
+For Cloudflare Workers Builds, connect this GitHub repository, select the branch to deploy, and use:
+
+- Build command: `pnpm build && pnpm exec opennextjs-cloudflare build`
+- Deploy command: `pnpm exec opennextjs-cloudflare deploy`
+
+YouTube Music does not require Cloudflare secrets. Keep Preview builds disabled unless you also configure a preview deployment.
+
 ```bash
 pnpm build                        # Next.js + Serwist service worker
 npx opennextjs-cloudflare build   # Bundle for Cloudflare Workers
