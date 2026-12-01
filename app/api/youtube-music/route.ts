@@ -46,6 +46,12 @@ const createClient = async (tokens: OAuth2Tokens) => {
   return { innertube, getUpdatedTokens: () => updatedTokens };
 };
 
+const createPublicMusicClient = () =>
+  Innertube.create({
+    client_type: ClientType.WEB,
+    retrieve_player: false,
+  });
+
 const writeTokens = async (tokens: OAuth2Tokens) => {
   const cookieStore = await cookies();
   cookieStore.set(
@@ -225,9 +231,29 @@ export async function GET(request: NextRequest) {
         if (query.length > 200)
           return apiError("Search query is too long.", 400);
 
-        const results = await innertube.music.search(query);
+        const publicClient = await createPublicMusicClient();
+        const results = await publicClient.music.search(query);
+        const shelfItems: (
+          | YTNodes.MusicResponsiveListItem
+          | YTNodes.MusicTwoRowItem
+        )[] = [];
+        for (const section of results.contents ?? []) {
+          if ("contents" in section && Array.isArray(section.contents)) {
+            for (const item of section.contents) {
+              if (
+                item instanceof YTNodes.MusicResponsiveListItem ||
+                item instanceof YTNodes.MusicTwoRowItem
+              ) {
+                shelfItems.push(item);
+              }
+            }
+          }
+        }
+        const songs = getSongs(
+          results.songs?.contents?.length ? results.songs.contents : shelfItems
+        );
         data = {
-          songs: getSongs(results.songs?.contents ?? []),
+          songs,
           albums: (results.albums?.contents ?? [])
             .map(getAlbum)
             .filter((item): item is NonNullable<typeof item> => !!item),
@@ -241,7 +267,8 @@ export async function GET(request: NextRequest) {
         break;
       }
       case "discover": {
-        const home = await innertube.music.getHomeFeed();
+        const publicClient = await createPublicMusicClient();
+        const home = await publicClient.music.getHomeFeed();
         const items: (
           | YTNodes.MusicResponsiveListItem
           | YTNodes.MusicTwoRowItem
@@ -263,42 +290,69 @@ export async function GET(request: NextRequest) {
         break;
       }
       case "playlists": {
-        const items = await getLibraryItems(innertube);
-        data = items
-          .filter((item) => item.item_type === "playlist")
-          .map(getPlaylist)
-          .filter((item): item is NonNullable<typeof item> => !!item);
+        try {
+          const items = await getLibraryItems(innertube);
+          data = items
+            .filter((item) => item.item_type === "playlist")
+            .map(getPlaylist)
+            .filter((item): item is NonNullable<typeof item> => !!item);
+        } catch {
+          const feed = await innertube.getPlaylists().catch(() => undefined);
+          const playlists: MediaApi.Playlist[] = [];
+          for (const item of feed?.playlists ?? []) {
+            const id = "id" in item && typeof item.id === "string" ? item.id : undefined;
+            const title = "title" in item ? item.title?.toString() : undefined;
+            if (!id) continue;
+            playlists.push({
+              id,
+              name: title ?? "Untitled playlist",
+              curatorName: "YouTube Music",
+              url: `https://music.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+              songs: [],
+            });
+          }
+          data = playlists;
+        }
         break;
       }
       case "library": {
-        const items = await getLibraryItems(innertube);
-        const responsiveItems = items.filter(
-          (item): item is YTNodes.MusicResponsiveListItem =>
-            item instanceof YTNodes.MusicResponsiveListItem
-        );
-        data = {
-          songs: getSongs(
-            responsiveItems.filter(
-              (item) => item.item_type === "song" || item.item_type === "video"
-            )
-          ),
-          albums: items
-            .filter((item) => item.item_type === "album")
-            .map(getAlbum)
-            .filter((item): item is NonNullable<typeof item> => !!item),
-          artists: items
-            .filter(
-              (item) =>
-                item.item_type === "artist" ||
-                item.item_type === "library_artist"
-            )
-            .map(getArtist)
-            .filter((item): item is NonNullable<typeof item> => !!item),
-          playlists: items
-            .filter((item) => item.item_type === "playlist")
-            .map(getPlaylist)
-            .filter((item): item is NonNullable<typeof item> => !!item),
-        };
+        try {
+          const items = await getLibraryItems(innertube);
+          const responsiveItems = items.filter(
+            (item): item is YTNodes.MusicResponsiveListItem =>
+              item instanceof YTNodes.MusicResponsiveListItem
+          );
+          data = {
+            songs: getSongs(
+              responsiveItems.filter(
+                (item) => item.item_type === "song" || item.item_type === "video"
+              )
+            ),
+            albums: items
+              .filter((item) => item.item_type === "album")
+              .map(getAlbum)
+              .filter((item): item is NonNullable<typeof item> => !!item),
+            artists: items
+              .filter(
+                (item) =>
+                  item.item_type === "artist" ||
+                  item.item_type === "library_artist"
+              )
+              .map(getArtist)
+              .filter((item): item is NonNullable<typeof item> => !!item),
+            playlists: items
+              .filter((item) => item.item_type === "playlist")
+              .map(getPlaylist)
+              .filter((item): item is NonNullable<typeof item> => !!item),
+          };
+        } catch {
+          data = {
+            songs: [],
+            albums: [],
+            artists: [],
+            playlists: [],
+          };
+        }
         break;
       }
       case "album": {
@@ -306,7 +360,8 @@ export async function GET(request: NextRequest) {
         if (!id || !/^[\w-]{1,128}$/.test(id)) {
           return apiError("A valid album ID is required.", 400);
         }
-        const album = await innertube.music.getAlbum(id);
+        const publicClient = await createPublicMusicClient();
+        const album = await publicClient.music.getAlbum(id);
         const header = album.header;
         const artworkUrl =
           header && "thumbnails" in header
@@ -330,7 +385,8 @@ export async function GET(request: NextRequest) {
         if (!id || !/^[\w-]{1,128}$/.test(id)) {
           return apiError("A valid artist ID is required.", 400);
         }
-        const artist = await innertube.music.getArtist(id);
+        const publicClient = await createPublicMusicClient();
+        const artist = await publicClient.music.getArtist(id);
         data = artist.sections
           .flatMap((section) => [...section.contents])
           .filter(
@@ -352,7 +408,8 @@ export async function GET(request: NextRequest) {
         if (!id || !/^[\w-]{1,128}$/.test(id)) {
           return apiError("A valid playlist ID is required.", 400);
         }
-        const playlist = await innertube.music.getPlaylist(id);
+        const publicClient = await createPublicMusicClient();
+        const playlist = await publicClient.music.getPlaylist(id);
         const songs = getSongs(
           (playlist.items ?? []).filter(
             (item): item is YTNodes.MusicResponsiveListItem =>

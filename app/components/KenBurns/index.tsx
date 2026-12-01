@@ -41,11 +41,12 @@ const KenBurns = ({ urls }: Props) => {
   const timeoutIdRef = useRef<any>(null);
 
   useEffect(() => {
-    setStack(urls);
+    setStack(urls.filter(Boolean));
   }, [urls]);
 
   /** Move the currently displayed image to the bottom of the stack. */
   const cycleImage = useCallback(() => {
+    if (stack.length <= 1) return;
     setTransitioning(true);
 
     timeoutIdRef.current = setTimeout(() => {
@@ -67,16 +68,19 @@ const KenBurns = ({ urls }: Props) => {
 
   return (
     <Container>
-      {stack.slice(0, 2).map((path, index) => (
-        <Image
-          alt="Artwork"
-          key={`ken-burns-${path}`}
-          $zIndex={3 - index}
-          src={path}
-          $startedAnimation={index === 0 || transitioning}
-          $isHidden={transitioning && index === 0}
-        />
-      ))}
+      {stack
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((path, index) => (
+          <Image
+            alt="Artwork"
+            key={`ken-burns-${path}`}
+            $zIndex={3 - index}
+            src={path}
+            $startedAnimation={index === 0 || transitioning}
+            $isHidden={transitioning && index === 0}
+          />
+        ))}
     </Container>
   );
 };
