@@ -1,77 +1,29 @@
 import { fadeScale } from "@/animation";
 import { AnimatePresence, motion } from "motion/react";
-import styled, { css } from "styled-components";
+import styled from "styled-components";
 import * as Utils from "@/utils";
 
 import BacksideContent from "./BacksideContent";
-import { Point } from "./CoverFlow";
-
-const getOffsetPx = (offset: number, midpoint: number) => {
-  if (offset === 0) return 0;
-  const val = midpoint - 46 + offset * 48;
-
-  return val + (offset < 0 ? -48 : 24);
-};
+import type { Point } from "./CoverFlow";
 
 interface ContainerProps {
-  $isActive: boolean;
-  $isSelected: boolean;
-  $isPlaying: boolean;
-  $isHidden: boolean;
-  $midpoint: Point;
-  $offset: number;
   $index: number;
   $activeIndex: number;
+  $isSelected: boolean;
 }
 
-const Container = styled.div.attrs({
-  style: {
-    background: "transparent",
-    backgroundSize: "cover",
-  },
-})<ContainerProps>`
+const Container = styled(motion.div)<ContainerProps>`
   z-index: ${(props) => 1 - Math.abs(props.$index - props.$activeIndex)};
   position: absolute;
   height: 8em;
   width: 8em;
-  transition: transform 0.25s, opacity 0.35s, background 0.35s;
   transform-style: preserve-3d;
-  -webkit-box-reflect: below 0px -webkit-gradient(linear, left top, left bottom, from(transparent), color-stop(70%, transparent), to(rgba(240, 240, 240, 0.2)));
-  opacity: ${(props) => props.$isHidden && 0};
-
-  ${(props) =>
-    props.$isActive &&
-    css`
-      transition: transform 0.3s, opacity 0.35s, background 0.35s;
-      transform: translate3d(${props.$midpoint.x - 60}px, 4px, 20px)
-        ${props.$isSelected && "rotateY(-180deg) translateY(25%) scale(0.96)"};
-
-      ${props.$isSelected &&
-      css`
-        transition: transform 0.5s, opacity 0.35s, background 0.35s;
-        -webkit-box-reflect: none;
-
-        ${Artwork} {
-          opacity: 0;
-        }
-      `};
-
-      ${props.$isPlaying &&
-      css`
-        transform: translate(${props.$midpoint.x / 9}px, 8px) rotateY(35deg);
-
-        ${Artwork} {
-          opacity: 1;
-        }
-      `};
-    `};
-
-  ${(props) =>
-    !props.$isActive &&
-    css`
-      transform: translateX(${props.$offset}px) scale(1.1) translateZ(-65px)
-        rotateY(${props.$index < props.$activeIndex ? "70deg" : "-70deg"});
-    `};
+  transform-origin: center center;
+  will-change: transform, opacity;
+  -webkit-box-reflect: ${(props) =>
+    props.$isSelected
+      ? "none"
+      : "below 0px -webkit-gradient(linear, left top, left bottom, from(transparent), color-stop(70%, transparent), to(rgba(240, 240, 240, 0.2)))"};
 `;
 
 const Artwork = styled.img`
@@ -79,7 +31,7 @@ const Artwork = styled.img`
   position: absolute;
   height: 8em;
   width: 8em;
-  transition: opacity 0.5s;
+  transition: opacity 0.2s ease-out;
 `;
 
 const Backside = styled(motion.div)`
@@ -107,23 +59,57 @@ const AlbumCover = ({
   playingAlbum,
   setPlayingAlbum,
 }: Props) => {
-  const isVisible = index > activeIndex - 15 && index < activeIndex + 15;
+  const isVisible = index > activeIndex - 7 && index < activeIndex + 7;
   const isActive = index === activeIndex;
-  const offset = getOffsetPx(index - activeIndex, midpoint.x);
+  const offset = index - activeIndex;
+  const distance = Math.abs(offset);
+  const isPlaying = isSelected && playingAlbum;
   const isHidden = !isActive && playingAlbum;
+  const centerX = midpoint.x - 64;
+  const x = isPlaying ? midpoint.x / 9 : centerX + offset * 56;
+  const y = isPlaying ? 8 : isSelected ? 32 : isActive ? 4 : 0;
+  const z = isPlaying ? 20 : isActive ? 30 : -Math.min(distance, 6) * 24;
+  const rotateY = isPlaying
+    ? 35
+    : isSelected
+      ? -180
+      : isActive
+        ? 0
+        : offset < 0
+          ? 62
+          : -62;
+  const scale = isPlaying
+    ? 1
+    : isSelected
+      ? 0.96
+      : isActive
+        ? 1
+        : Math.max(0.72, 1 - distance * 0.035);
+  const opacity = isHidden
+    ? 0
+    : Math.max(0.5, 1 - Math.max(distance - 4, 0) * 0.25);
 
   return isVisible ? (
     <Container
-      $isActive={isActive}
-      $isSelected={isSelected}
-      $isHidden={isHidden}
-      $midpoint={midpoint}
-      $offset={offset}
       $index={index}
       $activeIndex={activeIndex}
-      $isPlaying={isSelected && playingAlbum}
+      $isSelected={isSelected}
+      animate={{ x, y, z, rotateY, scale, opacity }}
+      transition={{
+        x: { type: "spring", stiffness: 280, damping: 30, mass: 0.65 },
+        y: { type: "spring", stiffness: 280, damping: 30, mass: 0.65 },
+        z: { type: "spring", stiffness: 280, damping: 30, mass: 0.65 },
+        rotateY: { type: "spring", stiffness: 280, damping: 30, mass: 0.65 },
+        scale: { type: "spring", stiffness: 280, damping: 30, mass: 0.65 },
+        opacity: { duration: 0.18 },
+      }}
     >
-      <Artwork src={Utils.getArtwork(300, album.artwork?.url)} />
+      <Artwork
+        src={Utils.getArtwork(300, album.artwork?.url)}
+        loading={distance <= 3 ? "eager" : "lazy"}
+        decoding="async"
+        style={{ opacity: isSelected && !playingAlbum ? 0 : 1 }}
+      />
       <AnimatePresence>
         {isSelected && !playingAlbum && (
           <Backside {...fadeScale}>

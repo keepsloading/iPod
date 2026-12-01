@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { fade } from "@/animation";
 import NowPlaying from "@/components/NowPlaying";
@@ -7,7 +13,6 @@ import { useEventListener, useViewContext } from "@/hooks";
 import styled from "styled-components";
 
 import AlbumCover from "./AlbumCover";
-import { getSkipCount } from "@/components/ClickWheel/getSkipCount";
 import { IpodEvent } from "@/utils/events";
 
 export type Point = {
@@ -100,29 +105,21 @@ const CoverFlow = ({ albums }: Props) => {
     }
   }, [hideView, isActive, playingAlbum, selectedAlbum, setHeaderTitle]);
 
-  const forwardScroll = useCallback(
-    (event: Event) => {
-      const skip = getSkipCount(event);
-      setActiveIndex((index) =>
-        isActive && albums.length && !selectedAlbum && !playingAlbum
-          ? Math.min(index + skip, albums.length - 1)
-          : index
-      );
-    },
-    [albums.length, isActive, playingAlbum, selectedAlbum]
-  );
+  const forwardScroll = useCallback(() => {
+    setActiveIndex((index) =>
+      isActive && index < albums.length - 1 && !selectedAlbum && !playingAlbum
+        ? index + 1
+        : index
+    );
+  }, [albums.length, isActive, playingAlbum, selectedAlbum]);
 
-  const backwardScroll = useCallback(
-    (event: Event) => {
-      const skip = getSkipCount(event);
-      setActiveIndex((index) =>
-        isActive && !selectedAlbum && !playingAlbum
-          ? Math.max(index - skip, 0)
-          : index
-      );
-    },
-    [isActive, playingAlbum, selectedAlbum]
-  );
+  const backwardScroll = useCallback(() => {
+    setActiveIndex((index) =>
+      isActive && index > 0 && !selectedAlbum && !playingAlbum
+        ? index - 1
+        : index
+    );
+  }, [isActive, playingAlbum, selectedAlbum]);
 
   const updateMidpoint = useCallback(() => {
     if (containerRef.current) {
@@ -131,7 +128,27 @@ const CoverFlow = ({ albums }: Props) => {
     }
   }, []);
 
-  useEffect(updateMidpoint, [updateMidpoint]);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    updateMidpoint();
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(updateMidpoint);
+    resizeObserver?.observe(container);
+    window.addEventListener("resize", updateMidpoint);
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", updateMidpoint);
+    };
+  }, [updateMidpoint]);
+
+  useEffect(() => {
+    setActiveIndex((index) => Math.min(index, Math.max(albums.length - 1, 0)));
+  }, [albums.length]);
 
   useEventListener<IpodEvent>("centerclick", selectAlbum);
   useEventListener<IpodEvent>("menuclick", handleMenuClick);
