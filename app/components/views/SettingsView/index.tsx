@@ -88,12 +88,6 @@ const _SettingsView = () => {
 
   const options: SelectableListOption[] = useMemo(
     () => [
-      {
-        type: "view",
-        label: "About",
-        viewId: "about",
-        preview: SplitScreenPreview.Settings,
-      },
       /** Add shuffle mode options */
       ...getConditionalOption(isAuthorized, {
         type: "actionSheet",

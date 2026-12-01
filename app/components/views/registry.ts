@@ -1,4 +1,3 @@
-import { AboutView } from "./AboutView";
 import { AlbumView } from "./AlbumView";
 import { AlbumsView } from "./AlbumsView";
 import { ArtistView } from "./ArtistView";
@@ -18,7 +17,6 @@ export const VIEW_REGISTRY = {
   home: HomeView.viewConfig,
   music: MusicView.viewConfig,
   settings: SettingsView.viewConfig,
-  about: AboutView.viewConfig,
   artists: ArtistsView.viewConfig,
   artist: ArtistView.viewConfig,
   albums: AlbumsView.viewConfig,

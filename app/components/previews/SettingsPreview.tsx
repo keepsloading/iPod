@@ -25,18 +25,11 @@ const Text = styled.h3`
   font-weight: 500;
 `;
 
-const Subtext = styled.h3`
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-`;
-
 const SettingsPreview = () => {
   return (
     <Container>
       <Image alt="React logo" src={`${APP_URL}/react_logo.svg`} />
       <Text>iPod</Text>
-      <Subtext>by Tanner V</Subtext>
     </Container>
   );
 };
