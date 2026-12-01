@@ -52,6 +52,7 @@ const Ipod = () => {
       <GlobalStyles />
       <FullscreenButton
         type="button"
+        $isFullscreen={isFullscreen}
         onClick={() => void toggleFullscreen()}
         aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
         title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
