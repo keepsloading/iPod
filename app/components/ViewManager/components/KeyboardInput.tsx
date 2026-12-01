@@ -173,6 +173,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
         new CustomEvent(IPOD_KEYBOARD_EVENT, {
           detail: {
             id: viewOptions.id,
+            targetViewId: viewOptions.targetViewId,
             value,
           },
         })
@@ -184,10 +185,12 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
   const handleSelect = useCallback(
     (key: string) => {
       if (key === "Enter") {
+        dispatchInputValue(inputRef.current?.value ?? text);
         window.dispatchEvent(
           new CustomEvent(IPOD_KEYBOARD_EVENT, {
             detail: {
               id: viewOptions.id,
+              targetViewId: viewOptions.targetViewId,
               key: "Enter",
             },
           })
@@ -206,7 +209,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
         return next;
       });
     },
-    [dispatchInputValue, viewOptions.id]
+    [dispatchInputValue, text, viewOptions.id, viewOptions.targetViewId]
   );
 
   const handleNativeChange = useCallback(
@@ -236,7 +239,11 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
 
   const [scrollIndex] = useScrollHandler(viewOptions.id, listOptions);
 
-  useOptionSelect({ id: viewOptions.id, options: listOptions, index: scrollIndex });
+  useOptionSelect({
+    id: viewOptions.id,
+    options: listOptions,
+    index: scrollIndex,
+  });
 
   const containerRef = useScrollIntoView({
     activeIndex: scrollIndex,
@@ -259,6 +266,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
+                e.stopPropagation();
                 handleSelect("Enter");
               }
             }}

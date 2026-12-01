@@ -24,6 +24,7 @@ type DataApiTokens = {
   access_token: string;
   refresh_token?: string;
   expires_at: number;
+  scope?: string;
 };
 
 type StoredTokens = OAuth2Tokens | DataApiTokens;
@@ -433,6 +434,7 @@ const getValidDataApiToken = async (
     access_token: result.access_token,
     refresh_token: tokens.refresh_token,
     expires_at: Date.now() + (result.expires_in ?? 3600) * 1000,
+    scope: tokens.scope,
   };
   return { accessToken: updatedTokens.access_token, updatedTokens };
 };
@@ -494,8 +496,7 @@ const fetchDataApiPlaylists = async (
           }>;
         }
       | undefined;
-    const likesId =
-      chJson?.items?.[0]?.contentDetails?.relatedPlaylists?.likes;
+    const likesId = chJson?.items?.[0]?.contentDetails?.relatedPlaylists?.likes;
     if (likesId && !playlists.some((p) => p.id === likesId)) {
       playlists.unshift({
         id: likesId,
@@ -570,7 +571,10 @@ const fetchDataApiPlaylist = async (
         | undefined;
       for (const v of videosJson?.items ?? []) {
         if (v.id) {
-          durations.set(v.id, parseIsoDurationSeconds(v.contentDetails?.duration));
+          durations.set(
+            v.id,
+            parseIsoDurationSeconds(v.contentDetails?.duration)
+          );
         }
       }
     }
@@ -598,7 +602,9 @@ const fetchDataApiPlaylist = async (
   const meta = metaJson?.items?.[0]?.snippet;
   const metaThumbs = meta?.thumbnails;
   const metaArtwork =
-    metaThumbs?.high?.url ?? metaThumbs?.medium?.url ?? metaThumbs?.default?.url;
+    metaThumbs?.high?.url ??
+    metaThumbs?.medium?.url ??
+    metaThumbs?.default?.url;
 
   return {
     id: playlistId,
@@ -608,6 +614,57 @@ const fetchDataApiPlaylist = async (
     artwork: metaArtwork ? { url: metaArtwork } : songs[0]?.artwork,
     songs,
   };
+};
+
+const fetchDataApiLikedSongs = async (
+  accessToken: string
+): Promise<MediaApi.Song[]> => {
+  const songs: MediaApi.Song[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      part: "snippet,contentDetails",
+      myRating: "like",
+      maxResults: "50",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const response = await fetch(
+      `https://www.googleapis.com/youtube/v3/videos?${params}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    if (!response.ok) {
+      throw new Error(`YouTube liked videos error (${response.status})`);
+    }
+    const result = (await response.json()) as {
+      nextPageToken?: string;
+      items?: Array<{
+        id?: string;
+        snippet?: {
+          title?: string;
+          channelTitle?: string;
+          thumbnails?: Record<string, { url?: string }>;
+        };
+        contentDetails?: { duration?: string };
+      }>;
+    };
+    for (const item of result.items ?? []) {
+      if (!item.id) continue;
+      const thumbs = item.snippet?.thumbnails;
+      const artworkUrl =
+        thumbs?.high?.url ?? thumbs?.medium?.url ?? thumbs?.default?.url;
+      songs.push({
+        id: item.id,
+        name: item.snippet?.title ?? "Unknown track",
+        artistName: item.snippet?.channelTitle,
+        duration: parseIsoDurationSeconds(item.contentDetails?.duration),
+        trackNumber: 0,
+        url: `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`,
+        artwork: artworkUrl ? { url: artworkUrl } : undefined,
+      });
+    }
+    pageToken = result.nextPageToken;
+  } while (pageToken);
+  return songs;
 };
 
 const apiError = (message: string, status: number) =>
@@ -646,7 +703,7 @@ export async function GET(request: NextRequest) {
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set(
       "scope",
-      "https://www.googleapis.com/auth/youtube.readonly"
+      "https://www.googleapis.com/auth/youtube.force-ssl"
     );
     authUrl.searchParams.set("access_type", "offline");
     authUrl.searchParams.set("prompt", "consent");
@@ -752,58 +809,66 @@ export async function GET(request: NextRequest) {
           return apiError("Search query is too long.", 400);
 
         const publicClient = await createPublicMusicClient();
-        const results = await publicClient.music.search(query);
-        const shelfItems: (
-          | YTNodes.MusicResponsiveListItem
-          | YTNodes.MusicTwoRowItem
-        )[] = [];
-        for (const section of results.contents ?? []) {
-          if ("contents" in section && Array.isArray(section.contents)) {
-            for (const item of section.contents) {
-              if (
-                item instanceof YTNodes.MusicResponsiveListItem ||
-                item instanceof YTNodes.MusicTwoRowItem
-              ) {
-                shelfItems.push(item);
-              }
-            }
-          }
-        }
-        const songs = getSongs(
-          results.songs?.contents?.length
-            ? results.songs.contents
-            : shelfItems.filter(
-                (item) =>
-                  item.item_type === "song" ||
-                  item.item_type === "video" ||
-                  !item.item_type
-              )
-        );
-        const albumItems = results.albums?.contents?.length
-          ? results.albums.contents
-          : shelfItems.filter((item) => item.item_type === "album");
-        const artistItems = results.artists?.contents?.length
-          ? results.artists.contents
-          : shelfItems.filter(
-              (item) =>
-                item.item_type === "artist" ||
-                item.item_type === "library_artist"
-            );
-        const playlistItems = results.playlists?.contents?.length
-          ? results.playlists.contents
-          : shelfItems.filter((item) => item.item_type === "playlist");
+        const [songSearch, albumSearch, artistSearch, playlistSearch] =
+          await Promise.all([
+            publicClient.music.search(query, { type: "song" }),
+            publicClient.music.search(query, { type: "album" }),
+            publicClient.music.search(query, { type: "artist" }),
+            publicClient.music.search(query, { type: "playlist" }),
+          ]);
         data = {
-          songs,
-          albums: albumItems
+          songs: getSongs(songSearch.songs?.contents ?? []),
+          albums: (albumSearch.albums?.contents ?? [])
             .map(getAlbum)
             .filter((item): item is NonNullable<typeof item> => !!item),
-          artists: artistItems
+          artists: (artistSearch.artists?.contents ?? [])
             .map(getArtist)
             .filter((item): item is NonNullable<typeof item> => !!item),
-          playlists: playlistItems
+          playlists: (playlistSearch.playlists?.contents ?? [])
             .map(getPlaylist)
             .filter((item): item is NonNullable<typeof item> => !!item),
         };
+        break;
+      }
+      case "liked": {
+        const bearer = await getDataApiBearer();
+        if (bearer) {
+          data = await fetchDataApiLikedSongs(bearer);
+        } else {
+          const innertube = await getAuthClient();
+          data = (await getTvLibraryFallback(innertube)).songs;
+        }
+        break;
+      }
+      case "upnext": {
+        const id = request.nextUrl.searchParams.get("id");
+        if (!id || !/^[\w-]{1,32}$/.test(id)) {
+          return apiError("A valid video ID is required.", 400);
+        }
+        const publicClient = await createPublicMusicClient();
+        const panel = await publicClient.music.getUpNext(id, true);
+        data = panel.contents
+          .filter(
+            (item): item is YTNodes.PlaylistPanelVideo =>
+              item instanceof YTNodes.PlaylistPanelVideo && item.video_id !== id
+          )
+          .map(
+            (item) =>
+              ({
+                id: item.video_id,
+                name: item.title.toString() || "Unknown track",
+                artistName:
+                  item.artists?.map((artist) => artist.name).join(", ") ||
+                  item.author,
+                albumName: item.album?.name,
+                duration: item.duration?.seconds ?? 0,
+                trackNumber: 0,
+                url: `https://www.youtube.com/watch?v=${encodeURIComponent(item.video_id)}`,
+                artwork: item.thumbnail.at(-1)?.url
+                  ? { url: item.thumbnail.at(-1)!.url }
+                  : undefined,
+              }) satisfies MediaApi.Song
+          );
         break;
       }
       case "discover": {
@@ -1103,6 +1168,90 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const action = request.nextUrl.searchParams.get("action");
   const cookieStore = await cookies();
+
+  if (action === "like" || action === "unlike") {
+    const id = request.nextUrl.searchParams.get("id");
+    if (!id || !/^[\w-]{1,32}$/.test(id)) {
+      return apiError("A valid video ID is required.", 400);
+    }
+    const tokens = readJsonCookie<StoredTokens>(
+      cookieStore.get(TOKEN_COOKIE)?.value
+    );
+    if (!isValidStoredTokens(tokens) || !tokens) {
+      return apiError("Connect your YouTube account to sync liked songs.", 401);
+    }
+
+    try {
+      if (isDataApiTokens(tokens)) {
+        if (
+          !tokens.scope
+            ?.split(/\s+/)
+            .some((scope) =>
+              [
+                "https://www.googleapis.com/auth/youtube.force-ssl",
+                "https://www.googleapis.com/auth/youtube",
+              ].includes(scope)
+            )
+        ) {
+          return apiError(
+            "Reconnect YouTube in Settings to grant permission to sync likes.",
+            403
+          );
+        }
+        const { accessToken, updatedTokens } =
+          await getValidDataApiToken(tokens);
+        const response = await fetch(
+          `https://www.googleapis.com/youtube/v3/videos/rate?id=${encodeURIComponent(id)}&rating=${action === "like" ? "like" : "none"}`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}` },
+          }
+        );
+        if (!response.ok) {
+          return apiError(
+            response.status === 403
+              ? "YouTube denied the like update. Reconnect YouTube in Settings and try again."
+              : `YouTube like update failed (${response.status}).`,
+            response.status
+          );
+        }
+        const result = NextResponse.json({ liked: action === "like" });
+        if (updatedTokens) {
+          result.cookies.set(
+            TOKEN_COOKIE,
+            JSON.stringify(updatedTokens),
+            cookieOptions(TOKEN_MAX_AGE)
+          );
+        }
+        return result;
+      }
+
+      const { innertube, getUpdatedTokens } = await createClient(tokens);
+      const result =
+        action === "like"
+          ? await innertube.interact.like(id)
+          : await innertube.interact.removeRating(id);
+      if (!result.success) {
+        return apiError("YouTube did not accept the like update.", 502);
+      }
+      const response = NextResponse.json({ liked: action === "like" });
+      const updatedTokens = getUpdatedTokens();
+      if (updatedTokens) {
+        response.cookies.set(
+          TOKEN_COOKIE,
+          JSON.stringify(updatedTokens),
+          cookieOptions(TOKEN_MAX_AGE)
+        );
+      }
+      return response;
+    } catch (error) {
+      console.error("[youtube-music] Could not update liked song:", error);
+      return apiError(
+        error instanceof Error ? error.message : "Could not sync liked song.",
+        502
+      );
+    }
+  }
 
   if (action === "login") {
     try {

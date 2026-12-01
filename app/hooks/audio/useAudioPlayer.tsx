@@ -8,13 +8,9 @@ import {
 } from "react";
 
 import { useEventListener, useHapticFeedback } from "@/hooks";
-import {
-  useSettings,
-  VOLUME_KEY,
-  ShuffleMode,
-  RepeatMode,
-} from "..";
+import { useSettings, VOLUME_KEY, ShuffleMode, RepeatMode } from "..";
 import { IpodEvent } from "@/utils/events";
+import { fetchYoutubeMusic } from "@/hooks/youtubeMusic/useYoutubeMusic";
 
 const defaultPlaybackInfoState = {
   isPlaying: false,
@@ -286,7 +282,26 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       } else if (repeatMode === "all" && youtubeQueue.current.length) {
         syncQueueState(youtubeQueue.current, 0);
         playSongAt(youtubeQueue.current, 0);
+      } else {
+        const nextSongs = await fetchYoutubeMusic<MediaApi.Song[]>("upnext", {
+          id: nowPlayingItem.id,
+        });
+        const nextSong = nextSongs.find(
+          (song) => song.id !== nowPlayingItem.id
+        );
+        if (nextSong) {
+          const nextIndex = youtubeQueuePosition.current + 1;
+          const nextQueue = [
+            ...youtubeQueue.current.slice(0, nextIndex),
+            nextSong,
+            ...youtubeQueue.current.slice(nextIndex),
+          ];
+          syncQueueState(nextQueue, nextIndex);
+          playSongAt(nextQueue, nextIndex);
+        }
       }
+    } catch (error) {
+      console.error("[youtube-music] Could not skip to the next track:", error);
     } finally {
       setPlaybackInfo((prevState) => ({
         ...prevState,
@@ -310,6 +325,15 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       if (previousPosition >= 0) {
         syncQueueState(youtubeQueue.current, previousPosition);
         playSongAt(youtubeQueue.current, previousPosition);
+      } else {
+        sendYoutubeCommand("seekTo", [0, true]);
+        youtubeStartedAt.current = Date.now();
+        setPlaybackInfo((state) => ({
+          ...state,
+          currentTime: 0,
+          timeRemaining: state.duration,
+          percent: 0,
+        }));
       }
     } finally {
       setPlaybackInfo((prevState) => ({
@@ -317,7 +341,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         isLoading: false,
       }));
     }
-  }, [nowPlayingItem, playSongAt, syncQueueState]);
+  }, [nowPlayingItem, playSongAt, sendYoutubeCommand, syncQueueState]);
 
   const updateNowPlayingItem = useCallback(async () => {
     setNowPlayingItem(nowPlayingItem);
@@ -331,9 +355,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
         ? playbackInfo.currentTime +
           (Date.now() - youtubeStartedAt.current) / 1000
         : playbackInfo.currentTime;
-    youtubeStartedAt.current = playbackInfo.isPlaying
-      ? Date.now()
-      : undefined;
+    youtubeStartedAt.current = playbackInfo.isPlaying ? Date.now() : undefined;
     const duration = nowPlayingItem.duration;
     const boundedTime =
       duration > 0 ? Math.min(currentTime, duration) : currentTime;
@@ -440,6 +462,10 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       ) {
         return;
       }
+      const currentFrame = document.getElementById(
+        "youtube-music-player"
+      ) as HTMLIFrameElement | null;
+      if (!currentFrame || event.source !== currentFrame.contentWindow) return;
       try {
         const data =
           typeof event.data === "string" ? JSON.parse(event.data) : event.data;
@@ -465,17 +491,27 @@ export const AudioPlayerProvider = ({ children }: Props) => {
             const boundedTime =
               nextDuration > 0 ? Math.min(nextTime, nextDuration) : nextTime;
             const nextIsPlaying =
-              typeof info.playerState === "number"
-                ? info.playerState === 1
-                : prev.isPlaying;
+              info.playerState === 1
+                ? true
+                : info.playerState === 2 || info.playerState === 0
+                  ? false
+                  : prev.isPlaying;
             const nextIsPaused =
-              typeof info.playerState === "number"
-                ? info.playerState === 2
-                : prev.isPaused;
+              info.playerState === 2
+                ? true
+                : info.playerState === 1 ||
+                    info.playerState === 0 ||
+                    info.playerState === 3
+                  ? false
+                  : prev.isPaused;
             const nextIsLoading =
-              typeof info.playerState === "number"
-                ? info.playerState === 3
-                : prev.isLoading;
+              info.playerState === 3
+                ? true
+                : info.playerState === 1 ||
+                    info.playerState === 2 ||
+                    info.playerState === 0
+                  ? false
+                  : prev.isLoading;
             return {
               ...prev,
               currentTime: boundedTime,
@@ -501,11 +537,35 @@ export const AudioPlayerProvider = ({ children }: Props) => {
           }
           return;
         }
-        if (data?.event === "onStateChange" && data?.info === 0) {
-          if (repeatMode === "one") {
+        if (data?.event === "onStateChange") {
+          const state = Number(data.info);
+          if (state === 1 || state === 2 || state === 3 || state === 0) {
+            setPlaybackInfo((previous) => ({
+              ...previous,
+              isPlaying:
+                state === 1
+                  ? true
+                  : state === 2 || state === 0
+                    ? false
+                    : previous.isPlaying,
+              isPaused:
+                state === 2
+                  ? true
+                  : state === 1 || state === 0 || state === 3
+                    ? false
+                    : previous.isPaused,
+              isLoading:
+                state === 3
+                  ? true
+                  : state === 1 || state === 2 || state === 0
+                    ? false
+                    : previous.isLoading,
+            }));
+          }
+          if (state === 0 && repeatMode === "one") {
             void seekToTime(0);
             sendYoutubeCommand("playVideo");
-          } else {
+          } else if (state === 0) {
             void skipNext();
           }
         }
@@ -616,6 +676,7 @@ export const AudioPlayerProvider = ({ children }: Props) => {
       {children}
       {nowPlayingItem && (
         <iframe
+          key={nowPlayingItem.id}
           id="youtube-music-player"
           title={`YouTube Music: ${nowPlayingItem.name}`}
           src={`https://www.youtube.com/embed/${encodeURIComponent(nowPlayingItem.id)}?autoplay=1&playsinline=1&controls=1&enablejsapi=1&rel=0${typeof window !== "undefined" ? `&origin=${encodeURIComponent(window.location.origin)}` : ""}`}

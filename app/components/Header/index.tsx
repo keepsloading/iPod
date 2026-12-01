@@ -53,8 +53,8 @@ const Header = () => {
             <LoadingIndicator size={10} />
           </IconContainer>
         )}
-        {isPlaying && !isPaused && <Icon src={`${APP_URL}/play.svg`} />}
-        {isPaused && <Icon src={`${APP_URL}/pause.svg`} />}
+        {isPlaying && <Icon src={`${APP_URL}/play.svg`} />}
+        {!isPlaying && isPaused && <Icon src={`${APP_URL}/pause.svg`} />}
         <StyledBatteryIndicator />
       </IconContainer>
     </Container>

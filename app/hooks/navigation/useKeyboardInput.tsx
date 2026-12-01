@@ -11,6 +11,7 @@ interface KeyboardInputHook {
 }
 
 interface Props {
+  viewId?: string;
   initialValue?: string;
   /** By default, we only allow dispatching of keypresses by the keyboard.
    * This can be overridden by setting `readOnly` to false. */
@@ -20,6 +21,7 @@ interface Props {
 }
 
 const useKeyboardInput = ({
+  viewId,
   initialValue = "",
   readOnly = true,
   onEnterPress = () => {},
@@ -30,12 +32,19 @@ const useKeyboardInput = ({
   const valueRef = useRef(initialValue);
 
   const showKeyboard = useCallback(() => {
-    showKeyboardView({ id: "keyboard", initialValue: valueRef.current });
-  }, [showKeyboardView]);
+    showKeyboardView({
+      id: "keyboard",
+      targetViewId: viewId,
+      initialValue: valueRef.current,
+    });
+  }, [showKeyboardView, viewId]);
 
   useEventListener(IPOD_KEYBOARD_EVENT, (event: CustomEvent) => {
     const detail = event?.detail;
     if (!detail || typeof detail !== "object") return;
+
+    const targetViewId = (detail as { targetViewId?: string }).targetViewId;
+    if (viewId && targetViewId !== viewId) return;
 
     const { key, value: nextValue } = detail as {
       key?: string;

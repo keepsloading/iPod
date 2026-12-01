@@ -6,11 +6,7 @@ import AuthPrompt from "@/components/AuthPrompt";
 import { getConditionalOption } from "@/components/SelectableList";
 import { SelectableListOption } from "@/components/SelectableList";
 import SelectableListView from "@/components/SelectableListView";
-import {
-  useEffectOnce,
-  useKeyboardInput,
-  useSettings,
-} from "@/hooks";
+import { useEffectOnce, useKeyboardInput, useSettings } from "@/hooks";
 import { useFetchSearchResults } from "@/hooks/utils/useDataFetcher";
 import { APP_URL } from "@/utils/constants/api";
 import { pluralize } from "@/utils/strings";
@@ -44,6 +40,7 @@ const _SearchView = () => {
   );
 
   const { showKeyboard } = useKeyboardInput({
+    viewId: "search",
     onChange: (value) => setSearchTerm(value),
     onEnterPress: handleEnterPress,
   });
@@ -137,9 +134,7 @@ const _SearchView = () => {
       loading={isAuthorized && isFetching}
       emptyMessage="No results"
       emptyContent={
-        !isAuthorized
-          ? <AuthPrompt message="Sign in to search" />
-          : undefined
+        !isAuthorized ? <AuthPrompt message="Sign in to search" /> : undefined
       }
     />
   );

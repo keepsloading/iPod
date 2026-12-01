@@ -57,6 +57,7 @@ export async function GET(request: NextRequest) {
         access_token?: string;
         refresh_token?: string;
         expires_in?: number;
+        scope?: string;
       }
     | undefined;
 
@@ -69,6 +70,7 @@ export async function GET(request: NextRequest) {
     access_token: result.access_token,
     refresh_token: result.refresh_token,
     expires_at: Date.now() + (result.expires_in ?? 3600) * 1000,
+    scope: result.scope ?? "https://www.googleapis.com/auth/youtube.force-ssl",
   };
 
   cookieStore.set(TOKEN_COOKIE, JSON.stringify(tokens), {

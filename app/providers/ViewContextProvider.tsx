@@ -50,6 +50,7 @@ export type PopupInstance = {
 export type KeyboardInstance = {
   type: "keyboard";
   id: "keyboard";
+  targetViewId?: string;
   initialValue?: string;
   onClose?: (..._args: any[]) => void;
 };
