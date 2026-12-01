@@ -38,6 +38,7 @@ import { playClickSound, preloadClickSound } from "@/utils/clickSound";
 
 type RootContainerProps = {
   $deviceTheme: DeviceThemeName;
+  $mouseControlEnabled: boolean;
   size?: number;
 };
 
@@ -46,6 +47,11 @@ const RootContainer = styled(motion.div)<RootContainerProps>`
   position: relative;
   border-radius: 50%;
   touch-action: none;
+  cursor: ${({ $mouseControlEnabled }) =>
+    $mouseControlEnabled ? "crosshair" : "default"};
+  outline: ${({ $mouseControlEnabled }) =>
+    $mouseControlEnabled ? "2px solid rgba(37, 138, 249, 0.75)" : "none"};
+  outline-offset: 4px;
 
   /* Prevent text selection and context menus on touch devices */
   user-select: none;
@@ -116,7 +122,13 @@ const CENTER_BUTTON_SIZE = 90;
  * This component dispatches events based on the user's interactions with the ClickWheel
  * which can be listened to by other components.
  */
-export const ClickWheel = () => {
+interface ClickWheelProps {
+  mouseControlEnabled?: boolean;
+}
+
+export const ClickWheel = ({
+  mouseControlEnabled = false,
+}: ClickWheelProps) => {
   const { deviceTheme, clickSoundEnabled } = useSettings();
 
   useEffect(() => {
@@ -149,6 +161,7 @@ export const ClickWheel = () => {
   const lastScrollTimeRef = useRef(0);
   const velocityRef = useRef(0);
   const lastDirectionRef = useRef<ScrollDirection | null>(null);
+  const lastMouseAngleRef = useRef<number | null>(null);
 
   const handleWheelPress = useCallback(
     (point: { x: number; y: number }) => {
@@ -171,7 +184,8 @@ export const ClickWheel = () => {
   );
 
   const handlePan = useCallback(
-    (_: PointerEvent, info: PanInfo) => {
+    (event: PointerEvent, info: PanInfo) => {
+      if (mouseControlEnabled && event.pointerType === "mouse") return;
       if (!rootContainerRef.current) {
         return;
       }
@@ -217,8 +231,49 @@ export const ClickWheel = () => {
         dispatchScrollEvent(direction, velocityRef.current);
       }
     },
-    [triggerClickSound]
+    [mouseControlEnabled, triggerClickSound]
   );
+
+  const handleMouseMove = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!mouseControlEnabled || !rootContainerRef.current) return;
+
+      const { centerPoint, radius } = getCircularBoundingInfo(
+        rootContainerRef.current.getBoundingClientRect()
+      );
+      const deltaX = event.clientX - centerPoint.x;
+      const deltaY = event.clientY - centerPoint.y;
+      const distance = Math.sqrt(deltaX ** 2 + deltaY ** 2);
+      if (distance < radius * 0.42 || distance > radius) {
+        lastMouseAngleRef.current = null;
+        return;
+      }
+
+      const angle = getAngleBetweenPoints(
+        { x: event.clientX, y: event.clientY },
+        centerPoint
+      );
+      const previousAngle = lastMouseAngleRef.current;
+      if (previousAngle === null) {
+        lastMouseAngleRef.current = angle;
+        return;
+      }
+
+      let angleDelta = angle - previousAngle;
+      if (angleDelta > 180) angleDelta -= 360;
+      if (angleDelta < -180) angleDelta += 360;
+      if (Math.abs(angleDelta) < ANGLE_OFFSET_THRESHOLD) return;
+
+      lastMouseAngleRef.current = angle;
+      triggerClickSound();
+      dispatchScrollEvent(angleDelta > 0 ? "clockwise" : "counter-clockwise");
+    },
+    [mouseControlEnabled, triggerClickSound]
+  );
+
+  const resetMouseAngle = useCallback(() => {
+    lastMouseAngleRef.current = null;
+  }, []);
 
   const handlePanEnd = useCallback(() => {
     velocityRef.current = 0;
@@ -253,28 +308,46 @@ export const ClickWheel = () => {
     [handleWheelPress]
   );
 
-  const handleKeyPress = useCallback((event: KeyboardEvent) => {
-    const target = event.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable)
-    ) {
-      return;
-    }
-    if (
-      event.key === "ArrowUp" ||
-      event.key === "ArrowDown" ||
-      event.key === "ArrowLeft" ||
-      event.key === "ArrowRight" ||
-      event.key === " " ||
-      event.key === "Spacebar"
-    ) {
-      event.preventDefault();
-    }
-    dispatchKeyboardEvent(event.key);
-  }, []);
+  const handleKeyPress = useCallback(
+    (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown" ||
+        event.key === "ArrowLeft" ||
+        event.key === "ArrowRight" ||
+        event.key === " " ||
+        event.key === "Spacebar"
+      ) {
+        event.preventDefault();
+      }
+      if (
+        event.key.startsWith("Arrow") ||
+        [
+          " ",
+          "Spacebar",
+          "Enter",
+          "Escape",
+          "Backspace",
+          "MediaPlayPause",
+          "MediaTrackNext",
+          "MediaTrackPrevious",
+        ].includes(event.key)
+      ) {
+        triggerClickSound();
+      }
+      dispatchKeyboardEvent(event.key);
+    },
+    [triggerClickSound]
+  );
 
   const handleCenterButtonPress = useCallback(() => {
     // If the user scrolled during a pan gesture, don't trigger a press event
@@ -326,7 +399,10 @@ export const ClickWheel = () => {
   return (
     <RootContainer
       $deviceTheme={deviceTheme}
+      $mouseControlEnabled={mouseControlEnabled}
       onClick={handlePress}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={resetMouseAngle}
       onPanStart={handlePanStart}
       onPan={handlePan}
       onPanEnd={handlePanEnd}

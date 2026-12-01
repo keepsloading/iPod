@@ -19,7 +19,14 @@ export const FullscreenButton = styled.button<{ $isFullscreen?: boolean }>`
   -webkit-backdrop-filter: blur(8px);
   color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
-  transition: transform 0.18s ease, background 0.18s ease, opacity 0.18s ease;
+  transition:
+    transform 0.18s ease,
+    background 0.18s ease,
+    opacity 0.18s ease;
+
+  @media (min-width: 577px) {
+    display: none;
+  }
 
   ${Screen.SM.MediaQuery} {
     ${({ $isFullscreen }) =>
@@ -31,6 +38,48 @@ export const FullscreenButton = styled.button<{ $isFullscreen?: boolean }>`
 
   &:hover {
     background: rgba(20, 20, 24, 0.8);
+    transform: scale(1.06);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+`;
+
+export const MouseControlButton = styled.button<{ $active: boolean }>`
+  position: fixed;
+  bottom: max(env(safe-area-inset-bottom), 14px);
+  right: max(env(safe-area-inset-right), 14px);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 1px solid
+    ${({ $active }) =>
+      $active ? "rgba(96, 184, 255, 0.85)" : "rgba(255, 255, 255, 0.18)"};
+  background: ${({ $active }) =>
+    $active
+      ? "linear-gradient(180deg, #54c8ff 0%, #258af9 100%)"
+      : "rgba(20, 20, 24, 0.62)"};
+  box-shadow: ${({ $active }) =>
+    $active ? "0 0 14px rgba(37, 138, 249, 0.55)" : "none"};
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: white;
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+
+  ${Screen.SM.MediaQuery} {
+    display: none;
+  }
+
+  &:hover {
     transform: scale(1.06);
   }
 

@@ -8,11 +8,12 @@ import {
   useOptionSelect,
   useScrollHandler,
   useScrollIntoView,
+  useSettings,
 } from "@/hooks";
 import { IPOD_KEYBOARD_EVENT } from "@/hooks/navigation/useKeyboardInput";
 import { KeyboardInstance } from "@/providers/ViewContextProvider";
 import styled, { css } from "styled-components";
-import { Unit } from "@/utils/constants";
+import { playClickSound } from "@/utils/clickSound";
 
 interface RootContainerProps {
   index: number;
@@ -98,17 +99,31 @@ const OptionsContainer = styled.div`
   overflow: hidden;
 `;
 
-const OptionText = styled.h3`
+const OptionText = styled.span`
   margin: 0;
-  line-height: 0.6;
-  padding: ${Unit.XS} ${Unit.XXS};
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   font-size: 16px;
   border-radius: 8px;
-  width: 20px;
 `;
 
-const OptionContainer = styled.div<{ $highlighted: boolean }>`
+const OptionContainer = styled.button<{ $highlighted: boolean }>`
+  box-sizing: border-box;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
   text-align: center;
+  background: transparent;
 
   ${({ $highlighted }) =>
     $highlighted &&
@@ -169,8 +184,21 @@ interface Props {
 const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
   const viewOptions = viewStack[index];
   useMenuHideView(viewOptions.id);
+  const { clickSoundEnabled } = useSettings();
   const [text, setText] = useState(viewOptions.initialValue ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastEnterSoundAtRef = useRef(0);
+
+  const triggerClickSound = useCallback(() => {
+    if (clickSoundEnabled) playClickSound();
+  }, [clickSoundEnabled]);
+
+  const triggerEnterSound = useCallback(() => {
+    const now = Date.now();
+    if (now - lastEnterSoundAtRef.current < 100) return;
+    lastEnterSoundAtRef.current = now;
+    triggerClickSound();
+  }, [triggerClickSound]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -229,16 +257,18 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
       const next = event.target.value;
       setText(next);
       dispatchInputValue(next);
+      triggerClickSound();
     },
-    [dispatchInputValue]
+    [dispatchInputValue, triggerClickSound]
   );
 
   const handleNativeSubmit = useCallback(
     (event: React.FormEvent) => {
       event.preventDefault();
+      triggerEnterSound();
       handleSelect("Enter");
     },
-    [handleSelect]
+    [handleSelect, triggerEnterSound]
   );
 
   const listOptions: SelectableListOption[] = useMemo(() => {
@@ -279,6 +309,7 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 e.stopPropagation();
+                triggerEnterSound();
                 handleSelect("Enter");
               }
             }}
@@ -296,12 +327,46 @@ const KeyboardInput = ({ viewStack, index, isHidden }: Props) => {
           </HiddenSubmitButton>
         </NativeInputRow>
         <OptionsContainer ref={containerRef}>
-          {listOptions.map((option, i) => (
+          {keyboardOptions.map((option, i) => (
             <OptionContainer
-              key={`keyboard-option-${option.label}`}
+              key={`keyboard-option-${option.key}`}
+              type="button"
+              tabIndex={-1}
+              aria-label={
+                option.key === "Enter"
+                  ? "Enter"
+                  : option.key === "delete"
+                    ? "Backspace"
+                    : option.key === " "
+                      ? "Space"
+                      : option.label
+              }
               $highlighted={scrollIndex === i}
+              onClick={() => {
+                triggerClickSound();
+                handleSelect(option.key);
+              }}
             >
-              <OptionText>{option.label}</OptionText>
+              <OptionText>
+                {option.key === "delete" ? (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M7 4.5h10v11H7l-4-5.5 4-5.5Z" />
+                    <path d="m10 7.5 4 4m0-4-4 4" />
+                  </svg>
+                ) : (
+                  option.label
+                )}
+              </OptionText>
             </OptionContainer>
           ))}
         </OptionsContainer>
