@@ -440,38 +440,73 @@ const getValidDataApiToken = async (
 const fetchDataApiPlaylists = async (
   accessToken: string
 ): Promise<MediaApi.Playlist[]> => {
-  const response = await fetch(
-    "https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50",
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
-  if (!response.ok) {
-    throw new Error(`YouTube Data API error (${response.status})`);
-  }
-  const json = (await response.json()) as {
-    items?: Array<{
-      id?: string;
-      snippet?: {
-        title?: string;
-        channelTitle?: string;
-        thumbnails?: Record<string, { url?: string }>;
-      };
-    }>;
-  };
-  const playlists: MediaApi.Playlist[] = (json.items ?? [])
-    .filter((item): item is typeof item & { id: string } => !!item.id)
-    .map((item) => {
+  const [playlistsRes, channelsRes] = await Promise.all([
+    fetch(
+      "https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50",
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    ),
+    fetch(
+      "https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true",
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    ).catch(() => undefined),
+  ]);
+
+  const playlists: MediaApi.Playlist[] = [];
+  if (playlistsRes.ok) {
+    const json = (await playlistsRes.json()) as {
+      items?: Array<{
+        id?: string;
+        snippet?: {
+          title?: string;
+          channelTitle?: string;
+          thumbnails?: Record<string, { url?: string }>;
+        };
+      }>;
+    };
+    for (const item of json.items ?? []) {
+      if (!item.id) continue;
       const thumbs = item.snippet?.thumbnails;
       const artworkUrl =
         thumbs?.high?.url ?? thumbs?.medium?.url ?? thumbs?.default?.url;
-      return {
+      playlists.push({
         id: item.id,
         name: item.snippet?.title ?? "Untitled playlist",
         curatorName: item.snippet?.channelTitle ?? "YouTube",
         url: `https://music.youtube.com/playlist?list=${encodeURIComponent(item.id)}`,
         artwork: artworkUrl ? { url: artworkUrl } : undefined,
         songs: [],
-      };
-    });
+      });
+    }
+  } else if (playlistsRes.status !== 404) {
+    const errText = await playlistsRes.text().catch(() => "");
+    throw new Error(
+      `YouTube Data API error (${playlistsRes.status}): ${errText}`
+    );
+  }
+
+  if (channelsRes?.ok) {
+    const chJson = (await channelsRes.json().catch(() => undefined)) as
+      | {
+          items?: Array<{
+            contentDetails?: {
+              relatedPlaylists?: { likes?: string };
+            };
+          }>;
+        }
+      | undefined;
+    const likesId =
+      chJson?.items?.[0]?.contentDetails?.relatedPlaylists?.likes;
+    if (likesId && !playlists.some((p) => p.id === likesId)) {
+      playlists.unshift({
+        id: likesId,
+        name: "Liked Music & Videos",
+        curatorName: "YouTube",
+        url: `https://music.youtube.com/playlist?list=${encodeURIComponent(likesId)}`,
+        songs: [],
+      });
+    }
+  }
+
   return playlists;
 };
 
