@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { defineView } from "@/components/views/defineView";
 import { getConditionalOption } from "@/components/SelectableList";
@@ -41,30 +41,6 @@ const SettingsViewComponent = () => {
   const { signOut: signOutYoutube } = useYoutubeMusic();
   const signInOptions = useSignInOptions();
   const { showPopup } = useViewContext();
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  useEffect(() => {
-    const syncFullscreen = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    syncFullscreen();
-    document.addEventListener("fullscreenchange", syncFullscreen);
-    return () =>
-      document.removeEventListener("fullscreenchange", syncFullscreen);
-  }, []);
-
-  const setFullscreen = useCallback(async (enabled: boolean) => {
-    if (typeof document === "undefined") return;
-    try {
-      if (enabled && !document.fullscreenElement) {
-        await document.documentElement.requestFullscreen?.();
-      } else if (!enabled && document.fullscreenElement) {
-        await document.exitFullscreen?.();
-      }
-    } catch {
-      // Browser may block fullscreen if not triggered by a direct gesture
-    }
-  }, []);
 
   const handleSignOutYoutube = useCallback(async () => {
     reset();
@@ -184,25 +160,6 @@ const SettingsViewComponent = () => {
         ],
         preview: SplitScreenPreview.Settings,
       },
-      {
-        type: "actionSheet",
-        label: "Fullscreen",
-        listOptions: [
-          {
-            type: "action",
-            isSelected: isFullscreen,
-            label: `On ${isFullscreen ? "(Current)" : ""}`,
-            onSelect: () => void setFullscreen(true),
-          },
-          {
-            type: "action",
-            isSelected: !isFullscreen,
-            label: `Off ${!isFullscreen ? "(Current)" : ""}`,
-            onSelect: () => void setFullscreen(false),
-          },
-        ],
-        preview: SplitScreenPreview.Settings,
-      },
       ...getConditionalOption(!!signInOptions, {
         type: "actionSheet",
         label: "Sign in",
@@ -231,8 +188,6 @@ const SettingsViewComponent = () => {
       setClickSoundEnabled,
       hapticsEnabled,
       setHapticsEnabled,
-      isFullscreen,
-      setFullscreen,
     ]
   );
 

@@ -2,42 +2,6 @@ import styled from "styled-components";
 import { Screen, Unit } from "@/utils/constants";
 import { DeviceThemeName, getTheme } from "@/utils/themes";
 
-export const FullscreenButton = styled.button`
-  position: fixed;
-  bottom: max(env(safe-area-inset-bottom), 14px);
-  right: max(env(safe-area-inset-right), 14px);
-  z-index: 50;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(20, 20, 24, 0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: rgba(255, 255, 255, 0.85);
-  cursor: pointer;
-  transition:
-    transform 0.18s ease,
-    background 0.18s ease,
-    opacity 0.18s ease;
-
-  @media (min-width: 577px) {
-    display: none;
-  }
-
-  &:hover {
-    background: rgba(20, 20, 24, 0.8);
-    transform: scale(1.06);
-  }
-
-  &:active {
-    transform: scale(0.94);
-  }
-`;
-
 export const MouseControlButton = styled.button<{ $active: boolean }>`
   position: fixed;
   bottom: max(env(safe-area-inset-bottom), 14px);
