@@ -2,7 +2,7 @@ import styled from "styled-components";
 import { Screen, Unit } from "@/utils/constants";
 import { DeviceThemeName, getTheme } from "@/utils/themes";
 
-export const FullscreenButton = styled.button<{ $isFullscreen?: boolean }>`
+export const FullscreenButton = styled.button`
   position: fixed;
   bottom: max(env(safe-area-inset-bottom), 14px);
   right: max(env(safe-area-inset-right), 14px);
@@ -26,14 +26,6 @@ export const FullscreenButton = styled.button<{ $isFullscreen?: boolean }>`
 
   @media (min-width: 577px) {
     display: none;
-  }
-
-  ${Screen.SM.MediaQuery} {
-    ${({ $isFullscreen }) =>
-      $isFullscreen &&
-      `
-        display: none;
-      `}
   }
 
   &:hover {
